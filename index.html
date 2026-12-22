@@ -2,10 +2,12 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="dark only">
+<meta name="darkreader-lock">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>دومينو أونلاين</title>
 <style>
-:root{--bg:#0f3d2e;--felt:#14563f;--card:#103326;--gold:#f5c542;--txt:#f3f6f4;--mut:#9fc3b3;--red:#e8584f}
+:root{color-scheme:dark only;--bg:#0f3d2e;--felt:#14563f;--card:#103326;--gold:#f5c542;--txt:#f3f6f4;--mut:#9fc3b3;--red:#e8584f}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,"Segoe UI",Tahoma,sans-serif}
 button{font:inherit;border:0;border-radius:12px;padding:12px 18px;font-weight:700;cursor:pointer;background:var(--gold);color:#1d1a0c}
@@ -26,7 +28,7 @@ label{display:block;margin:8px 0 6px;color:var(--mut);font-size:14px}
 .mut{color:var(--mut);font-size:14px}
 .err{color:var(--red);min-height:20px;font-size:14px}
 /* game */
-#game{display:flex;flex-direction:column;height:100%}
+#game{display:flex;flex-direction:column;height:100vh;height:100dvh}
 .top{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:#0b2a1f;font-size:14px;gap:8px}
 .score{font-weight:800;color:var(--gold)}
 .opps{display:flex;justify-content:space-around;padding:8px;gap:6px;flex-wrap:wrap}
@@ -41,7 +43,17 @@ label{display:block;margin:8px 0 6px;color:var(--mut);font-size:14px}
 .status{text-align:center;padding:6px;font-weight:700;min-height:32px}
 .status.me{color:var(--gold)}
 .hand{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;padding:10px;background:#0b2a1f;direction:ltr;min-height:96px}
-.ht{cursor:pointer;transition:transform .15s;border-radius:6px}
+.ht{cursor:grab;transition:transform .15s;border-radius:6px;touch-action:none;user-select:none;-webkit-user-select:none}
+svg circle.pip{fill:#111!important;forced-color-adjust:none}
+svg rect.face{fill:#fbf8ef!important;forced-color-adjust:none}
+.bwrap{flex:1;position:relative;display:flex;min-height:150px}
+.bwrap .board{flex:1}
+.dz{position:absolute;top:0;bottom:0;width:26%;display:none;align-items:center;justify-content:center;font-weight:800;font-size:15px;color:#1d1a0c;z-index:3;pointer-events:none}
+.dz.on{display:flex;background:rgba(245,197,66,.35);border:3px dashed var(--gold)}
+.dz.hot{background:rgba(245,197,66,.75)}
+.dz.L{left:0;border-radius:0 14px 14px 0}.dz.R{right:0;border-radius:14px 0 0 14px}
+.dz.all{left:0;right:0;width:auto;border-radius:14px}
+.drag{position:fixed;z-index:20;pointer-events:none;transform:translate(-50%,-50%) scale(1.15);filter:drop-shadow(0 6px 10px #000a)}
 .ht.ok{box-shadow:0 0 0 3px var(--gold)}
 .ht.sel{transform:translateY(-12px)}
 .ht.no{opacity:.45}
@@ -312,12 +324,12 @@ function apply(s,a){
 /* ================= tiles svg ================= */
 const PP={0:[],1:[4],2:[2,6],3:[2,4,6],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
 function half(v,ox,oy,sz){
-  let o='';for(const p of PP[v]){const cx=ox+sz*(0.22+0.28*(p%3)),cy=oy+sz*(0.22+0.28*Math.floor(p/3));o+=`<circle cx="${cx}" cy="${cy}" r="${sz*0.085}" fill="#1b1b1b"/>`}
+  let o='';for(const p of PP[v]){const cx=ox+sz*(0.22+0.28*(p%3)),cy=oy+sz*(0.22+0.28*Math.floor(p/3));o+=`<circle cx="${cx}" cy="${cy}" r="${sz*0.1}" fill="#111" class="pip" style="fill:#111"/>`}
   return o;
 }
 function tileSVG(a,b,vert,w){
   const s=40,W=vert?s:2*s,H=vert?2*s:s;w=w||(vert?28:56);const h=w*H/W;
-  let o=`<svg width="${w}" height="${h}" viewBox="0 0 ${W} ${H}" style="display:block"><rect x="1" y="1" width="${W-2}" height="${H-2}" rx="6" fill="#fbf8ef" stroke="#555" stroke-width="1.5"/>`;
+  let o=`<svg width="${w}" height="${h}" viewBox="0 0 ${W} ${H}" style="display:block"><rect class="face" x="1" y="1" width="${W-2}" height="${H-2}" rx="6" fill="#fbf8ef" style="fill:#fbf8ef" stroke="#555" stroke-width="1.5"/>`;
   if(vert){o+=`<line x1="5" y1="${s}" x2="${s-5}" y2="${s}" stroke="#777" stroke-width="1.5"/>`+half(a,0,0,s)+half(b,0,s,s)}
   else{o+=`<line x1="${s}" y1="5" x2="${s}" y2="${s-5}" stroke="#777" stroke-width="1.5"/>`+half(a,0,0,s)+half(b,s,0,s)}
   return o+'</svg>';
@@ -340,7 +352,7 @@ function home(err){
   <div class="box"><label>اسمك</label><input id="nm" maxlength="14" placeholder="اكتب اسمك" value="${esc(myName)}"></div>
   <div class="box"><b>دخول أوضة</b><label>كود الأوضة</label><div class="row"><input id="cd" maxlength="5" style="text-transform:uppercase;direction:ltr;text-align:center;letter-spacing:4px" value="${esc(pre)}" placeholder="XXXXX"><button id="jb">دخول</button></div></div>
   <div class="box"><b>عمل أوضة جديدة</b><label>نوع اللعب</label>
-  <select id="md"><option value="solo">فردي (واحد ضد واحد) — لحد 101 — بالبنك</option><option value="team">زوجي (2 ضد 2) — لحد 151</option></select>
+  <select id="md"><option value="solo">فردي</option><option value="team">زوجي</option></select>
   <div style="margin-top:12px"><button id="cb" style="width:100%">اعمل أوضة</button></div></div>
   <div class="err">${esc(err||'')}</div><div class="mut conn" id="conn"></div></div>`;
   ensureNet();
@@ -389,8 +401,10 @@ function joinRoom(code){
 function act(a){a.pid=PID;if(amHost)hostAct(a);else net.pub(T(room+'/act'),a)}
 
 /* ================= render ================= */
+let dragging=false,pendingRender=false;
 function render(){
   if(!state)return;
+  if(dragging){pendingRender=true;return}
   vSync();
   const s=state,me=s.players.findIndex(p=>p&&p.pid===PID);
   if(s.phase==='lobby')return renderLobby(s,me);
@@ -431,21 +445,18 @@ function renderGame(s,me){
   for(const i of order){const mate=s.mode==='team'&&me>=0&&i%2===me%2;
     opps+=`<div class="opp ${s.phase==='play'&&s.turn===i?'turn':''}"><div class="${mate?'mate':''}">${esc(name(s,i))}${mate?' 🤝':''}${V.peerMic[s.players[i]&&s.players[i].pid]?' 🎙️':''}</div><div class="cnt">${s.hands[i].length} 🁫</div></div>`}
   let chain='';
-  const selFits=sel&&myTurn?fits(s,sel):[];
-  if(selFits.includes('L')&&s.chain.length)chain+=`<button class="endbtn" data-end="L">هنا</button>`;
   for(const c of s.chain){const d=isDbl(c.d);chain+=tileSVG(c.d[0],c.d[1],d,d?28:56)}
   if(!s.chain.length)chain+=`<div class="mut" style="direction:rtl">${myTurn?(s.forced?'نزّل '+s.forced[0]+'|'+s.forced[1]+' عشان تبدأ':'نزّل أي قطعة'):'الترابيزة فاضية'}</div>`;
-  if(selFits.includes('R')&&s.chain.length)chain+=`<button class="endbtn" data-end="R">هنا</button>`;
   let hh='';
-  hand.forEach((t,i)=>{const ok=myTurn&&fits(s,t).length;const isSel=sel&&same(sel,t);hh+=`<div class="ht ${ok?'ok':(myTurn?'no':'')} ${isSel?'sel':''}" data-h="${i}">${tileSVG(t[0],t[1],true,40)}</div>`});
+  hand.forEach((t,i)=>{const ok=myTurn&&fits(s,t).length;hh+=`<div class="ht ${ok?'ok':(myTurn?'no':'')}" data-h="${i}">${tileSVG(t[0],t[1],true,40)}</div>`});
   const mustDraw=myTurn&&!canPlay(s,me)&&s.boneyard.length>0;
   const mustPass=myTurn&&!canPlay(s,me)&&!s.boneyard.length;
-  let st=s.phase==='play'?(myTurn?(mustDraw?'معاكش — اسحب من البنك':mustPass?'معاكش — دوس باص':'دورك! اختار قطعة'):'دور '+esc(name(s,s.turn))):'';
+  let st=s.phase==='play'?(myTurn?(mustDraw?'معاكش — اسحب من البنك':mustPass?'معاكش — دوس باص':'دورك! اسحب القطعة وحطها يمين أو شمال'):'دور '+esc(name(s,s.turn))):'';
   const alive=Date.now()-s.ts<12000||amHost;
   app.innerHTML=`<div id="game">
   <div class="top"><div>${scoreLine(s,me)}</div><div class="mut">جيم ${s.round} · <span style="direction:ltr">${esc(s.code)}</span>${s.n===2?' · البنك '+s.boneyard.length:''}</div></div>
   <div class="opps">${opps}</div>
-  <div class="board" id="bd"><div class="chain">${chain}</div></div>
+  <div class="bwrap" id="bw"><div class="board" id="bd"><div class="chain">${chain}</div></div><div class="dz L" data-dz="L">⬅ هنا</div><div class="dz R" data-dz="R">هنا ➡</div><div class="dz all" data-dz="A">حطها هنا</div></div>
   <div class="mut" style="text-align:center;font-size:13px;padding-top:4px">${esc(s.log||'')}${alive?'':' · ⚠️ المضيف مش متصل'}</div>
   <div class="status ${myTurn?'me':''}">${st}</div>
   <div class="hand">${hh||'<span class="mut">مش معاك قطع</span>'}</div>
@@ -453,15 +464,8 @@ function renderGame(s,me){
   <div class="acts" style="padding-top:0">${voiceBar()}</div>
   </div>`;
   const bd=document.getElementById('bd');
-  if(sel&&selFits.length){const eb=bd.querySelector(selFits.includes('R')?'[data-end="R"]':'[data-end="L"]');eb&&eb.scrollIntoView({inline:'center',block:'nearest'})}
-  else{const ch=bd.firstElementChild;if(ch)bd.scrollLeft=(ch.scrollWidth-bd.clientWidth)/2}
-  app.querySelectorAll('[data-h]').forEach(e=>e.onclick=()=>{
-    if(!myTurn)return;const t=hand[+e.dataset.h],f=fits(s,t);
-    if(!f.length){toast('القطعة دي مش راكبة');return}
-    if(f.length===1||!s.chain.length){sel=null;act({type:'play',tile:t,side:f[0]});return}
-    sel=(sel&&same(sel,t))?null:t;render();toast('اختار تنزلها يمين ولا شمال');
-  });
-  app.querySelectorAll('[data-end]').forEach(e=>e.onclick=()=>{const t=sel;sel=null;act({type:'play',tile:t,side:e.dataset.end})});
+  {const ch=bd.firstElementChild;if(ch)bd.scrollLeft=(ch.scrollWidth-bd.clientWidth)/2}
+  app.querySelectorAll('[data-h]').forEach(e=>e.onpointerdown=ev=>startDrag(ev,e,s,hand[+e.dataset.h],myTurn));
   const dr=document.getElementById('dr');if(dr)dr.onclick=()=>act({type:'draw'});
   bindVoice();
   document.getElementById('ps').onclick=()=>act({type:'pass'});
@@ -470,6 +474,46 @@ function renderGame(s,me){
   if(s.phase==='roundEnd'||s.phase==='gameOver')renderRoundEnd(s,me);
 }
 function confirmLeave(){return true}
+function startDrag(ev,el,s,t,myTurn){
+  if(!myTurn){toast('مش دورك');return}
+  const f=fits(s,t);
+  if(!f.length){toast('القطعة دي مش راكبة');return}
+  ev.preventDefault();
+  dragging=true;pendingRender=false;
+  const zones={L:document.querySelector('[data-dz="L"]'),R:document.querySelector('[data-dz="R"]'),A:document.querySelector('[data-dz="A"]')};
+  const useAll=!s.chain.length;
+  if(useAll)zones.A.classList.add('on');else f.forEach(z=>zones[z].classList.add('on'));
+  const ghost=document.createElement('div');ghost.className='drag';ghost.innerHTML=el.innerHTML;document.body.appendChild(ghost);
+  el.style.opacity='.3';
+  const sx=ev.clientX,sy=ev.clientY;let moved=false,hot=null;
+  const bw=document.getElementById('bw');
+  function zoneAt(x,y){
+    const r=bw.getBoundingClientRect();
+    if(y<r.top-40||y>r.bottom+10||x<r.left||x>r.right)return null;
+    if(useAll)return 'A';
+    if(f.length===1)return f[0];
+    return x<r.left+r.width/2?'L':'R';
+  }
+  function mv(e){
+    ghost.style.left=e.clientX+'px';ghost.style.top=e.clientY+'px';
+    if(Math.hypot(e.clientX-sx,e.clientY-sy)>8)moved=true;
+    const z=zoneAt(e.clientX,e.clientY);
+    if(z!==hot){if(hot&&zones[hot])zones[hot].classList.remove('hot');hot=z;if(hot&&zones[hot])zones[hot].classList.add('hot')}
+  }
+  function up(e){
+    window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);
+    ghost.remove();el.style.opacity='';Object.values(zones).forEach(z=>z&&z.classList.remove('on','hot'));
+    dragging=false;
+    let side=null;
+    if(moved){const z=zoneAt(e.clientX,e.clientY);if(z)side=z==='A'?f[0]:z}
+    else if(f.length===1||useAll)side=f[0];
+    else toast('القطعة دي تركب في الناحيتين — اسحبها للناحية اللي عايزها');
+    if(side)act({type:'play',tile:t,side});
+    if(pendingRender){pendingRender=false;render()}
+  }
+  ghost.style.left=sx+'px';ghost.style.top=sy+'px';
+  window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);
+}
 function renderRoundEnd(s,me){
   const L=s.last;if(!L)return;
   const w=L.winner;
