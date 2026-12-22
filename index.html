@@ -237,7 +237,7 @@ const params=new URLSearchParams(location.search);
 const LOCAL=params.get('local')==='1';
 
 /* ================= transport ================= */
-const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const BROKER='wss://broker.emqx.io:8084/mqtt'; // everyone must use the same server
 function makeTransport(onStatus){
   const subs={};
   if(LOCAL){
@@ -250,15 +250,20 @@ function makeTransport(onStatus){
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&client&&!client.connected){try{client.reconnect()}catch(e){}}});
   window.addEventListener('online',()=>{if(client&&!client.connected){try{client.reconnect()}catch(e){}}});
   function connect(){
-    client=mqtt.connect(BROKERS[bi%BROKERS.length],{clientId:'kd_'+PID+'_'+CID,reconnectPeriod:1500,connectTimeout:8000,keepalive:30,clean:true});
+    client=mqtt.connect(BROKER,{clientId:'kd_'+PID+'_'+CID,reconnectPeriod:1500,connectTimeout:8000,keepalive:30,clean:true});
     let ok=false;
-    client.on('connect',()=>{ok=true;onStatus(true);topics.forEach(t=>client.subscribe(t,{qos:1}))});
-    client.on('close',()=>onStatus(false));
+    client.on('connect',()=>{ok=true;downSince=0;onStatus(true);topics.forEach(t=>client.subscribe(t,{qos:1}))});
+    client.on('close',()=>{if(!downSince)downSince=Date.now();onStatus(false)});
     client.on('error',()=>{});
     client.on('message',(t,buf)=>{let m;try{m=JSON.parse(buf.toString())}catch(e){return}if(m&&m._o===CID)return;(subs[t]||[]).forEach(f=>f(m))});
-    setTimeout(()=>{if(!ok){try{client.end(true)}catch(e){}bi++;connect()}},9000);
   }
+  let downSince=0;
   connect();
+  setInterval(()=>{ // watchdog: if a reconnect gets stuck, start a fresh connection to the same server
+    if(client&&client.connected){downSince=0;return}
+    if(!downSince)downSince=Date.now();
+    if(Date.now()-downSince>10000){downSince=Date.now();try{client.removeAllListeners();client.end(true)}catch(e){}connect()}
+  },3000);
   return{
     sub(t,f){(subs[t]=subs[t]||[]).push(f);topics.add(t);if(client&&client.connected)client.subscribe(t,{qos:1})},
     pub(t,m,retain,qos){if(client&&client.connected){const o=Object.assign({},m,{_o:CID});client.publish(t,JSON.stringify(o),{qos:qos==null?1:qos,retain:!!retain})}(subs[t]||[]).forEach(f=>f(m))},
