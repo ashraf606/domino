@@ -393,10 +393,14 @@ function dealRound(s){
     for(let i=0;i<s.n;i++)for(const t of s.hands[i]){const v=(isDbl(t)?100:0)+pips(t)*2+Math.max(...t)/10;if(!best||v>best){best=v;bs=i;s.forced=t}}
     s.starter=bs;
   }
-  s.turn=s.starter;s.phase='play';
-  s.log=name(s,s.turn)+' starts';
+  s.openStart=null;
+  if(s.round>1&&s.mode==='team'&&s.startTeam!=null){ // winning team leads: either partner may play first
+    s.openStart=[s.startTeam,s.startTeam+2];s.turn=s.openStart[0];s.phase='play';
+    s.log='Team '+(s.startTeam?'B':'A')+' starts — either partner can lead';
+  }else{s.turn=s.starter;s.phase='play';s.log=name(s,s.turn)+' starts'}
 }
 const name=(s,i)=>s.players[i]?s.players[i].name:'Player';
+const isTurnSeat=(s,seat)=>s.phase==='play'&&seat>=0&&(s.openStart?s.openStart.includes(seat):s.turn===seat);
 function endRound(s,winner,reason){
   const sums=s.hands.map(handSum);
   let pts=0;
@@ -404,6 +408,7 @@ function endRound(s,winner,reason){
   s.last={winner,reason,pts,sums,hands:s.hands.map(h=>h.slice())};
   (s.hist=s.hist||[]).push({r:s.round,w:winner,pts,reason});if(s.hist.length>40)s.hist.shift();
   s.starter=winner!=null?winner:(s.starter+1)%s.n;
+  s.startTeam=s.mode==='team'&&winner!=null?winner%2:null;
   s.phase=s.scores.some(x=>x>=s.target)?'gameOver':'roundEnd';
 }
 function checkBlocked(s){
@@ -429,11 +434,11 @@ function apply(s,a){
       s.players[a.seat]=s.players[seat];s.players[seat]=null;return true}
     case 'start':{
       if(!isHost||s.phase!=='lobby'||s.players.includes(null))return false;
-      s.round=0;s.starter=null;s.scores=[0,0];s.hist=[];dealRound(s);return true}
+      s.round=0;s.starter=null;s.startTeam=null;s.scores=[0,0];s.hist=[];dealRound(s);return true}
     case 'next':{
       if(!isHost||s.phase!=='roundEnd')return false;dealRound(s);return true}
     case 'again':{
-      if(!isHost||s.phase!=='gameOver')return false;s.round=0;s.starter=null;s.scores=[0,0];s.hist=[];dealRound(s);return true}
+      if(!isHost||s.phase!=='gameOver')return false;s.round=0;s.starter=null;s.startTeam=null;s.scores=[0,0];s.hist=[];dealRound(s);return true}
     case 'addbot':{
       if(!isHost||s.phase!=='lobby'||a.seat==null||s.players[a.seat])return false;
       const L={easy:['Rookie','Sunny','Pip'],medium:['Captain','Nova','Rex'],hard:['Master','Ace','Titan']}[a.lvl];if(!L)return false;
@@ -443,9 +448,10 @@ function apply(s,a){
       if(!isHost||s.phase!=='lobby'||a.seat==null||!s.players[a.seat]||s.players[a.seat].pid===s.host)return false;
       s.players[a.seat]=null;return true}
     case 'play':{
-      if(s.phase!=='play'||seat!==s.turn)return false;
+      if(!isTurnSeat(s,seat))return false;
       const h=s.hands[seat],idx=h.findIndex(t=>same(t,a.tile));if(idx<0)return false;
       const t=h[idx],opts=fits(s,t);if(!opts.includes(a.side))return false;
+      if(s.openStart){s.turn=seat;s.openStart=null}
       h.splice(idx,1);
       if(!s.chain.length){s.chain.push({d:[t[0],t[1]]});s.ends=[t[0],t[1]];s.forced=null}
       else if(a.side==='L'){const L=s.ends[0],d=t[1]===L?[t[0],t[1]]:[t[1],t[0]];s.chain.unshift({d});s.ends[0]=d[0];s.lc=(s.lc||0)+1}
@@ -455,12 +461,12 @@ function apply(s,a){
       if(checkBlocked(s))return true;
       s.turn=(seat+1)%s.n;return true}
     case 'draw':{
-      if(s.phase!=='play'||seat!==s.turn||!s.boneyard.length||canPlay(s,seat))return false;
+      if(!isTurnSeat(s,seat)||s.openStart||!s.boneyard.length||canPlay(s,seat))return false;
       ((s.nos=s.nos||{})[seat]=s.nos[seat]||[]).push(...s.ends.filter(v=>v!=null));
       s.hands[seat].push(s.boneyard.pop());s.log=name(s,seat)+' drew from the boneyard';
       checkBlocked(s);return true}
     case 'pass':{
-      if(s.phase!=='play'||seat!==s.turn||s.boneyard.length||canPlay(s,seat))return false;
+      if(!isTurnSeat(s,seat)||s.openStart||s.boneyard.length||canPlay(s,seat))return false;
       ((s.nos=s.nos||{})[seat]=s.nos[seat]||[]).push(...s.ends.filter(v=>v!=null));
       s.passes++;s.log=name(s,seat)+' passed';
       if(checkBlocked(s))return true;
@@ -585,6 +591,13 @@ let botT=null;
 function scheduleBot(){
   clearTimeout(botT);
   if(!amHost||!state||state.phase!=='play')return;
+  if(state.openStart){ // winning team leads: a bot waits for its human partner first
+    const seats=state.openStart,bots=seats.filter(i=>state.players[i]&&state.players[i].bot);if(!bots.length)return;
+    const human=seats.some(i=>state.players[i]&&!state.players[i].bot),seq=state.seq;
+    botT=setTimeout(()=>{if(!state||state.seq!==seq||!state.openStart)return;
+      let bs=bots[0],bv=-1;for(const i of bots){const v=Math.max(...state.hands[i].map(t=>pips(t)+(isDbl(t)?5:0)));if(v>bv){bv=v;bs=i}}
+      const q=state.players[bs];hostAct({...botPick(state,bs,q.lvl),pid:q.pid})},human?6000:900+Math.random()*600);
+    return}
   const p=state.players[state.turn];if(!p||!p.bot)return;
   const seq=state.seq,noMove=!canPlay(state,state.turn);
   botT=setTimeout(()=>{if(!state||state.seq!==seq||state.phase!=='play')return;const q=state.players[state.turn];if(!q||!q.bot)return;
@@ -786,7 +799,7 @@ function layoutChain(s,W,H){
 let slamUntil=0,slamNow=false;
 let FX={n:-1,turnMe:false,phase:'',round:0,hand:0};let autoKey='';
 function gameEffects(s,me){
-  const myTurn=s.phase==='play'&&s.turn===me;
+  const myTurn=isTurnSeat(s,me);
   if(FX.round===s.round&&FX.phase===s.phase||FX.phase==='play'){
     if(s.chain.length>FX.n&&FX.n>=0)SFX.click();
     if(me>=0&&s.hands[me].length>FX.hand&&FX.round===s.round&&s.phase==='play')SFX.draw();
@@ -801,7 +814,7 @@ function gameEffects(s,me){
 }
 function renderGame(s,me){
   gameEffects(s,me);keepAwake();
-  const myTurn=s.phase==='play'&&s.turn===me;
+  const myTurn=isTurnSeat(s,me);
   const hand=me>=0?s.hands[me]:[];
   if(s.chain.length>prevChain.n){freshIdx=(s.lc||0)>prevChain.lc?0:s.chain.length-1}else if(s.chain.length<prevChain.n)freshIdx=-1;
   prevChain={n:s.chain.length,lc:s.lc||0};
@@ -810,14 +823,16 @@ function renderGame(s,me){
   let opps='';
   for(const i of order){const p=s.players[i],mate=s.mode==='team'&&me>=0&&i%2===me%2;
     const cnt=s.hands[i].length;const nm=name(s,i);
-    opps+=`<div class="opp ${s.phase==='play'&&s.turn===i?'turn':''} ${mate?'mate':''}">
+    opps+=`<div class="opp ${isTurnSeat(s,i)?'turn':''} ${mate?'mate':''}">
       ${avatar(nm,p&&p.pid)}${p&&V.peerMic[p.pid]?'<i class="micdot"></i>':''}
       <div class="oi"><div class="on">${esc(nm)}${p&&p.bot&&s.n===2?' <span class="botb">BOT</span>':''}</div><div class="osub">${mate?'<span class="ptn">Partner</span>':(s.mode==='team'?'<span class="opn">Opponent</span>':'')}</div>
       <div class="backs">${Array.from({length:s.n===4?1:Math.min(cnt,7)},()=>tileImg(0,0,true,8,'bk',true)).join('')}<span>${s.n===4?'× ':''}${cnt}</span></div></div></div>`}
   const noMove=myTurn&&!canPlay(s,me);
   let st='';
   if(s.phase==='play'){
-    if(myTurn)st=noMove?(s.boneyard.length?'No match — drawing…':'No match — passing…'):(!s.chain.length&&s.forced?`Your turn — start with ${s.forced[0]}|${s.forced[1]}`:'Your turn — drag a tile to the table');
+    if(myTurn&&s.openStart)st='Your team leads — you or your partner can play first';
+    else if(myTurn)st=noMove?(s.boneyard.length?'No match — drawing…':'No match — passing…'):(!s.chain.length&&s.forced?`Your turn — start with ${s.forced[0]}|${s.forced[1]}`:'Your turn — drag a tile to the table');
+    else if(s.openStart)st=`<span class="dots">${esc(name(s,s.openStart[0]))} or ${esc(name(s,s.openStart[1]))} to lead</span>`;
     else st=`<span class="dots">${esc(name(s,s.turn))}'s turn</span>`;
   }
   const alive=Date.now()-s.ts<12000||amHost;
@@ -844,7 +859,7 @@ function renderGame(s,me){
   bindVoice();
   // automatic draw / pass when there is no playable tile
   if(noMove){const k=s.seq+':'+hand.length+':'+s.boneyard.length;
-    if(autoKey!==k){autoKey=k;setTimeout(()=>{const t=state;if(!t||t.phase!=='play'||t.turn!==me||canPlay(t,me)||dragging)return;
+    if(autoKey!==k){autoKey=k;setTimeout(()=>{const t=state;if(!t||!isTurnSeat(t,me)||t.openStart||canPlay(t,me)||dragging)return;
       if(t.boneyard.length){act({type:'draw'})}else{toast('No matching tile — you passed');act({type:'pass'})}},s.boneyard.length?550:1100)}}
   if(slamNow){slamNow=false;slamAnim(s,me);return}
   if(s.phase==='roundEnd'||s.phase==='gameOver')renderRoundEnd(s,me);
