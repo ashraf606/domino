@@ -407,7 +407,7 @@ function endRound(s,winner,reason){
   if(winner!=null){pts=sums.reduce((a,b,i)=>i===winner?a:a+b,0);s.scores[teamOf(s,winner)]+=pts}
   s.last={winner,reason,pts,sums,hands:s.hands.map(h=>h.slice())};
   (s.hist=s.hist||[]).push({r:s.round,w:winner,pts,reason});if(s.hist.length>40)s.hist.shift();
-  s.starter=winner!=null?winner:(s.starter+1)%s.n;
+  s.starter=winner!=null?winner:null; // tie: next round is led by the highest double, which must be played
   s.startTeam=s.mode==='team'&&winner!=null?winner%2:null;
   s.phase=s.scores.some(x=>x>=s.target)?'gameOver':'roundEnd';
 }
@@ -970,7 +970,7 @@ function renderRoundEnd(s,me){
     if(me>=0&&(s.mode==='team'?me%2===wi:me===wi))confetti();
   }
   const div=document.createElement('div');div.className='overlay';
-  div.innerHTML=`<div class="modal"><div class="mt">${title}</div>${w!=null?`<div class="mw">${who} scores <b class="gold">+${Ls.pts}</b></div>`:'<div class="mw sub">Equal lowest hands — no points this round</div>'}
+  div.innerHTML=`<div class="modal"><div class="mt">${title}</div>${w!=null?`<div class="mw">${who} scores <b class="gold">+${Ls.pts}</b></div>`:'<div class="mw sub">Equal lowest hands — no points this round.<br>Next round starts with the highest double.</div>'}
    <div class="rows">${rows}</div><div class="score c">${scoreHTML(s,me)}</div>${over}
    <details class="hd"><summary>Round history</summary><div class="hist">${histRows(s)}</div></details>
    ${amHost?`<button id="nx" class="btn wide big">${s.phase==='gameOver'?'Play again':'Next round'}</button>`:'<div class="wait"><div class="spin sm"></div> Waiting for the host…</div>'}</div>`;
