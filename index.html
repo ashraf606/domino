@@ -186,6 +186,30 @@ button.score{color:var(--txt);cursor:pointer}
 .av.bot{background:linear-gradient(135deg,#3a4b66,#1d2738);font-size:18px}
 .av.bot.big{font-size:26px}
 .botb{font-size:9px;font-weight:800;color:#a9d4ff;border:1px solid rgba(90,176,255,.5);border-radius:5px;padding:1px 4px;vertical-align:middle}
+.slam{position:fixed;inset:0;z-index:75;pointer-events:none;overflow:hidden}
+.slam::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 45%,rgba(255,240,200,.0),rgba(0,0,0,.0));transition:.2s}
+.slam.hit::before{animation:flash .45s ease-out}
+@keyframes flash{0%{background:rgba(255,236,190,.75)}100%{background:rgba(255,236,190,0)}}
+.slamtile{position:absolute;transform:translate(-50%,-50%) scale(2.4) rotate(-25deg);opacity:0;animation:stile .55s cubic-bezier(.6,0,.9,.5) forwards;filter:drop-shadow(0 30px 30px rgba(0,0,0,.6))}
+@keyframes stile{0%{transform:translate(-50%,-160%) scale(2.6) rotate(-35deg);opacity:0}30%{opacity:1}100%{transform:translate(-50%,-50%) scale(1.25) rotate(0);opacity:1}}
+.slam.hit .slamtile{animation:stile .55s cubic-bezier(.6,0,.9,.5) forwards,squash .35s .52s ease-out}
+@keyframes squash{0%{transform:translate(-50%,-50%) scale(1.45,1.05)}100%{transform:translate(-50%,-50%) scale(1.25)}}
+.fist{position:absolute;font-size:150px;line-height:1;transform:translate(-50%,-260%) rotate(-20deg);animation:fist .55s cubic-bezier(.6,0,.95,.4) forwards;filter:drop-shadow(0 20px 20px rgba(0,0,0,.6))}
+@keyframes fist{0%{transform:translate(-50%,-330%) scale(1.3) rotate(-25deg)}100%{transform:translate(-50%,-95%) scale(1) rotate(0)}}
+.slam.hit .fist{animation:fist .55s cubic-bezier(.6,0,.95,.4) forwards,fistup .6s .6s ease-out forwards}
+@keyframes fistup{to{transform:translate(-50%,-180%) scale(.9) rotate(10deg);opacity:0}}
+.burst{position:absolute;width:20px;height:20px;border-radius:50%;transform:translate(-50%,-50%);opacity:0}
+.slam.hit .burst{animation:burst .7s ease-out}
+@keyframes burst{0%{opacity:1;box-shadow:0 0 0 0 rgba(233,185,73,.9),0 0 0 0 rgba(255,255,255,.8)}100%{opacity:0;box-shadow:0 0 0 220px rgba(233,185,73,0),0 0 0 120px rgba(255,255,255,0)}}
+.slamtxt{position:absolute;left:50%;top:22%;transform:translate(-50%,-50%) scale(0);font-size:64px;font-weight:900;letter-spacing:.08em;color:var(--gold2);text-shadow:0 6px 0 #7a5410,0 0 30px rgba(233,185,73,.8);text-align:center;white-space:nowrap}
+.slamtxt small{display:block;font-size:22px;letter-spacing:.04em;color:#fff;text-shadow:0 2px 8px #000;margin-top:4px}
+.slam.hit .slamtxt{animation:txt .5s .1s cubic-bezier(.2,1.8,.4,1) forwards}
+@keyframes txt{to{transform:translate(-50%,-50%) scale(1)}}
+.slam.out{transition:opacity .35s;opacity:0}
+#game.shake{animation:gshake .5s cubic-bezier(.36,.07,.19,.97)}
+@keyframes gshake{10%,90%{transform:translate(-2px,1px)}20%,80%{transform:translate(5px,-3px)}30%,50%,70%{transform:translate(-9px,4px) rotate(-.6deg)}40%,60%{transform:translate(9px,-4px) rotate(.6deg)}}
+.pl.fly,.ht.fly,.tile.fly{animation:fly 1.1s cubic-bezier(.2,.6,.4,1) forwards!important}
+@keyframes fly{to{transform:translate(var(--tx),var(--ty)) rotate(var(--rot));opacity:0}}
 .confetti{position:fixed;inset:0;z-index:80;pointer-events:none}
 @media (min-width:700px){.table{margin:0 auto;width:min(100% - 20px,900px)}}
 </style>
@@ -493,7 +517,12 @@ const SFX={ctx:null,on:LS.get('kd_sfx')!==false,
   draw(){this.tone(420,0,.07,'triangle',.12)},
   win(){[523,659,784,1047].forEach((f,i)=>this.tone(f,i*.11,.3,'triangle',.15))},
   lose(){[392,330,262].forEach((f,i)=>this.tone(f,i*.16,.35,'sine',.13))},
-  pop(){this.tone(880,0,.08,'sine',.1)}
+  pop(){this.tone(880,0,.08,'sine',.1)},
+  slam(){const c=this.c();if(!c||!this.on)return;const t=c.currentTime;
+    const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.setValueAtTime(140,t);o.frequency.exponentialRampToValueAtTime(35,t+.5);g.gain.setValueAtTime(.9,t);g.gain.exponentialRampToValueAtTime(.001,t+.6);o.connect(g).connect(c.destination);o.start(t);o.stop(t+.65);
+    const len=.5,b=c.createBuffer(1,c.sampleRate*len,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3);
+    const s=c.createBufferSource();s.buffer=b;const f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=1800;const g2=c.createGain();g2.gain.value=.8;s.connect(f).connect(g2).connect(c.destination);s.start(t);
+    [0,.07,.15,.22].forEach(k=>this.tone(900+Math.random()*1500,k+.05,.06,'square',.03))}
 };
 const vib=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
 /* ---- who is speaking ---- */
@@ -642,7 +671,7 @@ function act(a){
 /* ================= rendering ================= */
 function render(){
   if(!state)return;
-  if(dragging){pendingRender=true;return}
+  if(dragging||Date.now()<slamUntil){pendingRender=true;return}
   vSync();
   const s=state,me=s.players.findIndex(p=>p&&p.pid===PID);
   if(s.phase==='lobby')return renderLobby(s,me);
@@ -710,41 +739,51 @@ function scoreHTML(s,me){
   const m=me>=0?me:0,o=1-m;return `<span class="lbl">You</span><b>${s.scores[m]}</b><span class="dash">:</span><b>${s.scores[o]}</b><span class="lbl">${esc(name(s,o))}</span><span class="tgt">/${s.target}</span>`;
 }
 /* snake layout of the chain */
-/* snake layout: rows joined by vertical corner tiles so the chain is one continuous line */
+/* snake layout: one straight line as long as possible, rows joined by vertical corner tiles */
 function layoutChain(s,W,H){
   const n=s.chain.length;if(!n)return{items:[],ends:null,u:0};
-  const lc=Math.max(0,Math.min(s.lc||0,n-1));
-  const u0=Math.max(15,Math.min(30,W/13)),half=W/u0/2-0.3,G=0.05;
-  const items=new Array(n);
-  const a=s.chain[lc].d,ad=a[0]===a[1];
-  items[lc]={x:0,y:0,d:a,v:ad,w:ad?1:2,h:ad?2:1};
-  function arm(from,step,sgn){ // sgn: +1 rows go down (right arm), -1 rows go up (left arm)
-    let dir=step>0?1:-1,y=0,edge=dir*(items[lc].w/2+G),mode='row',idx=from;
-    for(;idx>=0&&idx<n;idx+=step){
-      const t=s.chain[idx].d,dbl=t[0]===t[1];
-      // orient so the connecting value faces the previous tile
-      const conn=step>0?t:[t[1],t[0]];            // conn[0] touches previous tile
-      if(mode==='after'){ // first tile of a new row sits under/over the corner, always horizontal
-        const cx=edge+dir*1;items[idx]={x:cx,y,d:dir>0?conn:[conn[1],conn[0]],v:false,w:2,h:1};edge+=dir*(2+G);mode='row';continue}
-      const w=dbl?1:2;
-      if(Math.abs(edge+dir*(w+1.05))<=half){ // fits in this row (keep room for a corner)
-        items[idx]={x:edge+dir*w/2,y,d:dir>0?conn:[conn[1],conn[0]],v:dbl,w,h:dbl?2:1};edge+=dir*(w+G);continue}
-      // corner: vertical tile hanging off the end of the row
-      const cx=edge+dir*0.5,cy=y+sgn*0.5;
-      items[idx]={x:cx,y:cy,d:sgn>0?conn:[conn[1],conn[0]],v:true,w:1,h:2};
-      y+=sgn*2;dir=-dir;edge=cx-dir*0.5;mode='after';
+  const lc=Math.max(0,Math.min(s.lc||0,n-1)),G=0.05;
+  const tw=i=>{const d=s.chain[i].d;return(d[0]===d[1]?1:2)+G};
+  function build(u0){
+    const Wu=(W-20)/u0;
+    const a=s.chain[lc].d,ad=a[0]===a[1],aw=ad?1:2;
+    let needL=0,needR=0;for(let i=0;i<lc;i++)needL+=tw(i);for(let i=lc+1;i<n;i++)needR+=tw(i);
+    // share the row width: a short side gives its spare room to the long side
+    let free=Wu-aw,allocL=free/2,allocR=free/2;
+    if(needL<allocL){allocR+=allocL-needL;allocL=needL}else if(needR<allocR){allocL+=allocR-needR;allocR=needR}
+    const xmin=-(aw/2+allocL)-0.01,xmax=aw/2+allocR+0.01;
+    const items=new Array(n);let corners=0;
+    items[lc]={x:0,y:0,d:a,v:ad,w:aw,h:ad?2:1};
+    function arm(from,step,sgn){
+      let dir=step>0?1:-1,y=0,edge=dir*(aw/2+G),mode='row';
+      for(let idx=from;idx>=0&&idx<n;idx+=step){
+        const t=s.chain[idx].d,dbl=t[0]===t[1],conn=step>0?t:[t[1],t[0]];
+        if(mode==='after'){items[idx]={x:edge+dir,y,d:dir>0?conn:[conn[1],conn[0]],v:false,w:2,h:1};edge+=dir*(2+G);mode='row';continue}
+        const w=dbl?1:2,lim=dir>0?xmax:xmin;
+        const last=idx+step<0||idx+step>=n;
+        const room=last?w:w+1.05; // keep space for a corner unless this is the final tile
+        if(dir>0?edge+room<=lim:edge-room>=lim){items[idx]={x:edge+dir*w/2,y,d:dir>0?conn:[conn[1],conn[0]],v:dbl,w,h:dbl?2:1};edge+=dir*(w+G);continue}
+        const cx=edge+dir*0.5,cy=y+sgn*0.5;corners++;
+        items[idx]={x:cx,y:cy,d:sgn>0?conn:[conn[1],conn[0]],v:true,w:1,h:2};
+        y+=sgn*2;dir=-dir;edge=cx-dir*0.5;mode='after';
+      }
+      return{x:edge+dir*0.6,y};
     }
-    if(mode==='after'){return{x:edge+dir*0.6,y}} // open end is the corner's far half
-    return{x:edge+dir*0.6,y};
+    const endR=arm(lc+1,1,1),endL=arm(lc-1,-1,-1);
+    return{items,endL,endR,corners};
   }
-  const endR=arm(lc+1,1,1),endL=arm(lc-1,-1,-1);
+  let best=null;
+  for(let u0=Math.min(30,W/12);u0>=17.5;u0*=0.93){best=build(u0);best.u0=u0;if(!best.corners)break}
+  if(!best){best=build(17.5);best.u0=17.5}
+  const{items,endL,endR}=best;
   let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
   for(const it of items){x0=Math.min(x0,it.x-it.w/2);x1=Math.max(x1,it.x+it.w/2);y0=Math.min(y0,it.y-it.h/2);y1=Math.max(y1,it.y+it.h/2)}
   for(const e of[endL,endR]){x0=Math.min(x0,e.x-0.6);x1=Math.max(x1,e.x+0.6);y0=Math.min(y0,e.y-0.6);y1=Math.max(y1,e.y+0.6)}
-  const u=Math.min(u0,(W-16)/(x1-x0),(H-16)/(y1-y0));
+  const u=Math.min(best.u0,(W-16)/(x1-x0),(H-16)/(y1-y0));
   const cx=(x0+x1)/2,cy=(y0+y1)/2,P=(x,y)=>({x:W/2+(x-cx)*u,y:H/2+(y-cy)*u});
   return{u,items:items.map(it=>({...it,...P(it.x,it.y)})),ends:{L:P(endL.x,endL.y),R:P(endR.x,endR.y)}};
 }
+let slamUntil=0,slamNow=false;
 let FX={n:-1,turnMe:false,phase:'',round:0,hand:0};let autoKey='';
 function gameEffects(s,me){
   const myTurn=s.phase==='play'&&s.turn===me;
@@ -753,6 +792,7 @@ function gameEffects(s,me){
     if(me>=0&&s.hands[me].length>FX.hand&&FX.round===s.round&&s.phase==='play')SFX.draw();
   }
   if(myTurn&&!FX.turnMe&&FX.n>=0){SFX.turn();vib(60)}
+  if((s.phase==='roundEnd'||s.phase==='gameOver')&&FX.phase==='play'&&s.last&&s.last.reason==='domino'&&s.last.winner!=null)slamNow=true;
   if((s.phase==='roundEnd'||s.phase==='gameOver')&&FX.phase==='play'&&s.last){
     const w=s.last.winner;const mine=w!=null&&me>=0&&(s.mode==='team'?w%2===me%2:w===me);
     if(w==null)SFX.pop();else if(mine){SFX.win();vib([40,60,40])}else SFX.lose();
@@ -806,7 +846,29 @@ function renderGame(s,me){
   if(noMove){const k=s.seq+':'+hand.length+':'+s.boneyard.length;
     if(autoKey!==k){autoKey=k;setTimeout(()=>{const t=state;if(!t||t.phase!=='play'||t.turn!==me||canPlay(t,me)||dragging)return;
       if(t.boneyard.length){act({type:'draw'})}else{toast('No matching tile — you passed');act({type:'pass'})}},s.boneyard.length?550:1100)}}
+  if(slamNow){slamNow=false;slamAnim(s,me);return}
   if(s.phase==='roundEnd'||s.phase==='gameOver')renderRoundEnd(s,me);
+}
+function slamAnim(s,me){
+  const D=2300;slamUntil=Date.now()+D;
+  const w=s.last.winner,bw=document.getElementById('bw');if(!bw){slamUntil=0;return}
+  const lastI=s.lp==='L'?0:s.chain.length-1,t=s.chain[lastI]?s.chain[lastI].d:[6,6];
+  const r=bw.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+  const ov=document.createElement('div');ov.className='slam';
+  ov.innerHTML=`<div class="slamtile" style="left:${cx}px;top:${cy}px">${tileImg(t[0],t[1],true,70)}</div><div class="fist" style="left:${cx}px;top:${cy}px">👊</div>
+    <div class="burst" style="left:${cx}px;top:${cy}px"></div><div class="slamtxt">DOMINO!<small>${esc(name(s,w))}${s.mode==='team'?' · Team '+(w%2?'B':'A'):''}</small></div>`;
+  document.body.appendChild(ov);
+  setTimeout(()=>{ // impact
+    SFX.slam();vib([80,40,120]);
+    document.getElementById('game')&&document.getElementById('game').classList.add('shake');
+    ov.classList.add('hit');
+    document.querySelectorAll('#bd .pl').forEach(p=>{const a=Math.random()*Math.PI*2,d=300+Math.random()*500;
+      p.style.setProperty('--tx',Math.cos(a)*d+'px');p.style.setProperty('--ty',(Math.sin(a)*d-150)+'px');p.style.setProperty('--rot',((Math.random()-.5)*1440)+'deg');
+      p.style.animationDelay=(Math.random()*120)+'ms';p.classList.add('fly')});
+    document.querySelectorAll('.hand .ht,.backs .tile').forEach(p=>{p.style.setProperty('--tx',(Math.random()-.5)*300+'px');p.style.setProperty('--ty',(-200-Math.random()*400)+'px');p.style.setProperty('--rot',((Math.random()-.5)*900)+'deg');p.classList.add('fly')});
+  },520);
+  setTimeout(()=>{ov.classList.add('out');document.getElementById('game')&&document.getElementById('game').classList.remove('shake')},D-350);
+  setTimeout(()=>{ov.remove();slamUntil=0;pendingRender=false;render()},D);
 }
 function drawBoard(s){
   const bd=document.getElementById('bd');if(!bd)return;
