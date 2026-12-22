@@ -48,6 +48,7 @@ label{display:block;font-size:13px;color:var(--mut);margin:0 0 8px}
 .btn:active{transform:scale(.97)}.btn:disabled{opacity:.45;box-shadow:none}
 .btn{white-space:nowrap}
 .btn.ghost{background:rgba(255,255,255,.06);color:var(--txt);box-shadow:none;border:1px solid var(--line);font-weight:600}
+.row .btn{min-width:0;padding-left:10px;padding-right:10px}
 .btn svg{width:18px;height:18px;fill:currentColor}
 .btn.wide{width:100%}.btn.big{padding:16px;font-size:17px}
 .seg{display:flex;background:rgba(0,0,0,.35);border-radius:14px;padding:4px;margin-bottom:12px;border:1px solid var(--line)}
@@ -61,7 +62,7 @@ label{display:block;font-size:13px;color:var(--mut);margin:0 0 8px}
 .conn.ok i{background:var(--ok);box-shadow:0 0 8px var(--ok)}
 .bigcode{font-size:44px;font-weight:800;color:var(--gold2);letter-spacing:.3em;margin-right:-.3em}
 .pill{font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:5px 12px}
-.seats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.seats{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:10px}
 .seat{position:relative;border:1px dashed rgba(255,255,255,.15);border-radius:16px;padding:14px 8px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px;min-height:118px;justify-content:center;transition:.2s}
 .seat.full{border-style:solid;background:rgba(255,255,255,.03)}
 .seat .tm{position:absolute;top:8px;left:10px;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
@@ -177,6 +178,14 @@ button.score{color:var(--txt);cursor:pointer}
 .tag{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);border:1px solid var(--line);border-radius:6px;padding:2px 6px}
 .hd{margin:4px 0 12px}.hd summary{cursor:pointer;color:var(--mut);font-size:13px;text-align:center;list-style:none}
 .hd summary::-webkit-details-marker{display:none}
+.badge{font-size:16px}
+.seg.lv button.on{background:rgba(90,176,255,.16);color:#a9d4ff;box-shadow:inset 0 0 0 1px rgba(90,176,255,.5)}
+.btn.alt{background:linear-gradient(180deg,#6cc0ff,#3c8fe0);color:#06182a;box-shadow:0 6px 18px rgba(60,143,224,.3)}
+.addbot{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-top:4px}
+.addbot button{font-size:11px;padding:5px 6px;border-radius:8px;background:rgba(90,176,255,.12);color:#a9d4ff;font-weight:700}
+.av.bot{background:linear-gradient(135deg,#3a4b66,#1d2738);font-size:18px}
+.av.bot.big{font-size:26px}
+.botb{font-size:9px;font-weight:800;color:#a9d4ff;border:1px solid rgba(90,176,255,.5);border-radius:5px;padding:1px 4px;vertical-align:middle}
 .confetti{position:fixed;inset:0;z-index:80;pointer-events:none}
 @media (min-width:700px){.table{margin:0 auto;width:min(100% - 20px,900px)}}
 </style>
@@ -242,7 +251,7 @@ function vInit(code){
   setTimeout(()=>vSend({kind:'hello',mic:V.micOn}),600);
 }
 function vSend(m){if(!V.room)return;m.from=PID;net.pub(T(V.room+'/sig'),m)}
-function vPeers(){return state?state.players.filter(p=>p&&p.pid!==PID).map(p=>p.pid):[]}
+function vPeers(){return state?state.players.filter(p=>p&&!p.bot&&p.pid!==PID).map(p=>p.pid):[]}
 function vSync(){
   if(!V.room||typeof RTCPeerConnection==='undefined')return;
   const peers=vPeers();
@@ -353,7 +362,7 @@ function dealRound(s){
   const tiles=shuffle(fullSet());
   s.hands=[];for(let i=0;i<s.n;i++)s.hands.push(tiles.splice(0,7));
   s.boneyard=s.n===2?tiles:[];
-  s.chain=[];s.lc=0;s.lp=null;s.ends=[null,null];s.passes=0;s.round++;s.forced=null;s.last=null;
+  s.chain=[];s.lc=0;s.lp=null;s.nos={};s.ends=[null,null];s.passes=0;s.round++;s.forced=null;s.last=null;
   if(s.round===1||s.starter==null){
     // holder of highest double (or highest tile) starts and must play it
     let best=null,bs=0;
@@ -401,6 +410,11 @@ function apply(s,a){
       if(!isHost||s.phase!=='roundEnd')return false;dealRound(s);return true}
     case 'again':{
       if(!isHost||s.phase!=='gameOver')return false;s.round=0;s.starter=null;s.scores=[0,0];s.hist=[];dealRound(s);return true}
+    case 'addbot':{
+      if(!isHost||s.phase!=='lobby'||a.seat==null||s.players[a.seat])return false;
+      const L={easy:['Rookie','Sunny','Pip'],medium:['Captain','Nova','Rex'],hard:['Master','Ace','Titan']}[a.lvl];if(!L)return false;
+      let nm=L.find(x=>!s.players.some(p=>p&&p.name===x))||L[0]+' 2';
+      s.players[a.seat]={pid:'bot_'+Math.random().toString(36).slice(2,8),name:nm,bot:true,lvl:a.lvl};return true}
     case 'kick':{
       if(!isHost||s.phase!=='lobby'||a.seat==null||!s.players[a.seat]||s.players[a.seat].pid===s.host)return false;
       s.players[a.seat]=null;return true}
@@ -418,10 +432,12 @@ function apply(s,a){
       s.turn=(seat+1)%s.n;return true}
     case 'draw':{
       if(s.phase!=='play'||seat!==s.turn||!s.boneyard.length||canPlay(s,seat))return false;
+      ((s.nos=s.nos||{})[seat]=s.nos[seat]||[]).push(...s.ends.filter(v=>v!=null));
       s.hands[seat].push(s.boneyard.pop());s.log=name(s,seat)+' drew from the boneyard';
       checkBlocked(s);return true}
     case 'pass':{
       if(s.phase!=='play'||seat!==s.turn||s.boneyard.length||canPlay(s,seat))return false;
+      ((s.nos=s.nos||{})[seat]=s.nos[seat]||[]).push(...s.ends.filter(v=>v!=null));
       s.passes++;s.log=name(s,seat)+' passed';
       if(checkBlocked(s))return true;
       s.turn=(seat+1)%s.n;return true}
@@ -464,9 +480,9 @@ function tileImg(a,b,vert,w,extra,back){
   return `<img class="tile ${extra||''}" draggable="false" alt="" src="${tileURL(a,b,vert,back)}" style="width:${W+pad*2}px;height:${h+pad*2}px;margin:${-pad}px">`;
 }
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const initials=n=>esc((String(n||'?').trim()[0]||'?').toUpperCase());
+const initials=n=>esc((Array.from(String(n||'?').trim())[0]||'?').toUpperCase());
 function hue(s){let h=7;for(const ch of String(s||''))h=(h*31+ch.charCodeAt(0))%360;return h}
-function avatar(nm,pid,cls){const h=hue(nm);return `<div class="av ${cls||''}" data-pid="${esc(pid||'')}" style="background:linear-gradient(135deg,hsl(${h} 55% 47%),hsl(${h} 60% 27%))">${initials(nm)}</div>`}
+function avatar(nm,pid,cls){if(String(pid||'').startsWith('bot_'))return `<div class="av bot ${cls||''}" data-pid="${esc(pid)}">🤖</div>`;const h=hue(nm);return `<div class="av ${cls||''}" data-pid="${esc(pid||'')}" style="background:linear-gradient(135deg,hsl(${h} 55% 47%),hsl(${h} 60% 27%))">${initials(nm)}</div>`}
 /* ---- sound effects (synthesized, no downloads) ---- */
 const SFX={ctx:null,on:LS.get('kd_sfx')!==false,
   c(){if(!this.ctx){try{this.ctx=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(this.ctx&&this.ctx.state==='suspended')this.ctx.resume().catch(()=>{});return this.ctx},
@@ -505,10 +521,59 @@ function ensureNet(){if(!net)net=makeTransport(setConn);return net}
 function genCode(){const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<5;i++)s+=c[Math.floor(Math.random()*c.length)];return s}
 const connBadge=()=>`<span class="conn ${connected?'ok':''}"><i></i> ${connected?'Online':'Connecting…'}</span>`;
 
+/* ================= bots (run on the host) ================= */
+function botMoves(s,seat){const m=[];for(const t of s.hands[seat])for(const side of fits(s,t))m.push({t,side});return m}
+function endsAfter(s,t,side){if(!s.chain.length)return[t[0],t[1]];const[L,R]=s.ends;
+  if(side==='L')return[t[0]===L?t[1]:t[0],R];return[L,t[0]===R?t[1]:t[0]]}
+function botPick(s,seat,lvl){
+  const ms=botMoves(s,seat);
+  if(!ms.length)return s.boneyard.length?{type:'draw'}:{type:'pass'};
+  let best=ms[0],bs=-1e9;
+  const known={};for(let v=0;v<=6;v++)known[v]=0;
+  for(const c of s.chain)for(const v of new Set(c.d))known[v]++;
+  for(const t of s.hands[seat])for(const v of new Set(t))known[v]++;
+  for(const m of ms){const t=m.t;let sc;
+    if(lvl==='easy')sc=Math.random();
+    else if(lvl==='medium')sc=pips(t)+(isDbl(t)?4:0)+Math.random()*3;
+    else{
+      const ne=endsAfter(s,t,m.side),rem=s.hands[seat].filter(x=>x!==t);
+      const flex=rem.filter(x=>ne.includes(x[0])||ne.includes(x[1])).length;
+      sc=pips(t)*1.2+(isDbl(t)?5:0)+flex*2.5;
+      for(let o=0;o<s.n;o++){if(o===seat)continue;const lacks=(s.nos||{})[o]||[];const opp=s.mode==='team'?o%2!==seat%2:true;
+        for(const e of new Set(ne))if(lacks.includes(e))sc+=opp?4.5:-4;
+        if(opp&&s.hands[o].length<=2)sc+=pips(t)*0.6}
+      for(const e of new Set(ne))if(known[e]>=7&&!rem.some(x=>x.includes(e)))sc-=1.5;
+      sc+=Math.random()*0.4;
+    }
+    if(sc>bs){bs=sc;best=m}}
+  return{type:'play',tile:best.t,side:best.side};
+}
+let botT=null;
+function scheduleBot(){
+  clearTimeout(botT);
+  if(!amHost||!state||state.phase!=='play')return;
+  const p=state.players[state.turn];if(!p||!p.bot)return;
+  const seq=state.seq,noMove=!canPlay(state,state.turn);
+  botT=setTimeout(()=>{if(!state||state.seq!==seq||state.phase!=='play')return;const q=state.players[state.turn];if(!q||!q.bot)return;
+    const mv=botPick(state,state.turn,q.lvl);hostAct({...mv,pid:q.pid})},noMove?(state.boneyard.length?450:900):700+Math.random()*700);
+}
+function botCheer(prevPhase){
+  if(!state||!state.last||prevPhase!=='play'||(state.phase!=='roundEnd'&&state.phase!=='gameOver'))return;
+  const w=state.last.winner;if(w==null)return;const p=state.players[w];
+  if(p&&p.bot&&Math.random()<0.7){const m={pid:p.pid,e:['😎','🔥','💪','😂'][Math.floor(Math.random()*4)]};setTimeout(()=>{net.pub(T(room+'/emo'),m);showEmo(m)},700)}
+}
+function startPractice(mode,lvl){
+  room=genCode();amHost=true;state=newGame(mode,room,PID);
+  apply(state,{type:'join',pid:PID,name:myName});
+  for(let i=1;i<state.n;i++)apply(state,{type:'addbot',pid:PID,seat:i,lvl});
+  apply(state,{type:'start',pid:PID});state.seq++;
+  startHosting();
+}
+
 /* ================= screens ================= */
-let pickMode='solo';
+let pickMode='solo',pracMode=LS.get('kd_pm')||'solo',pracLvl=LS.get('kd_lv')||'medium';
 function home(err){
-  vLeave();clearInterval(hb);clearInterval(joinTimer);room=null;state=null;amHost=false;
+  vLeave();clearTimeout(botT);clearInterval(hb);clearInterval(joinTimer);room=null;state=null;amHost=false;
   const pre=(params.get('r')||'').toUpperCase();
   app.innerHTML=`<div class="screen">
    <div class="logo">${tileImg(6,6,true,34)}${tileImg(5,5,true,34,'tilt')}<div><h1>DOMINO</h1><p>Play with friends · online</p></div></div>
@@ -518,12 +583,19 @@ function home(err){
    <div class="card"><div class="ct">Create a room</div>
      <div class="seg"><button data-m="solo" class="${pickMode==='solo'?'on':''}">Singles</button><button data-m="team" class="${pickMode==='team'?'on':''}">Teams</button></div>
      <button id="cb" class="btn wide">Create room</button></div>
+   <div class="card"><div class="ct">Play vs computer <span class="badge">🤖</span></div>
+     <div class="seg"><button data-pm="solo" class="${pracMode==='solo'?'on':''}">Singles</button><button data-pm="team" class="${pracMode==='team'?'on':''}">Teams</button></div>
+     <div class="seg lv"><button data-lv="easy" class="${pracLvl==='easy'?'on':''}">Easy</button><button data-lv="medium" class="${pracLvl==='medium'?'on':''}">Medium</button><button data-lv="hard" class="${pracLvl==='hard'?'on':''}">Hard</button></div>
+     <button id="pb" class="btn wide alt">Play now</button></div>
    ${err?`<div class="err">${esc(err)}</div>`:''}
    <div class="foot">${connBadge()}</div></div>`;
   ensureNet();
   app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{pickMode=b.dataset.m;app.querySelectorAll('[data-m]').forEach(x=>x.classList.toggle('on',x===b))});
   const getName=()=>{const v=document.getElementById('nm').value.trim();if(!v){toast('Enter your name first');document.getElementById('nm').focus();return null}myName=v;LS.set('kd_name',v);return v};
   document.getElementById('cb').onclick=()=>{if(getName())createRoom(pickMode)};
+  app.querySelectorAll('[data-pm]').forEach(b=>b.onclick=()=>{pracMode=b.dataset.pm;LS.set('kd_pm',pracMode);app.querySelectorAll('[data-pm]').forEach(x=>x.classList.toggle('on',x===b))});
+  app.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>{pracLvl=b.dataset.lv;LS.set('kd_lv',pracLvl);app.querySelectorAll('[data-lv]').forEach(x=>x.classList.toggle('on',x===b))});
+  document.getElementById('pb').onclick=()=>{if(getName())startPractice(pracMode,pracLvl)};
   document.getElementById('jb').onclick=()=>{if(!getName())return;const c=document.getElementById('cd').value.trim().toUpperCase();if(c.length!==5){toast('Room code is 5 characters');return}joinRoom(c)};
 }
 function createRoom(mode){room=genCode();amHost=true;state=newGame(mode,room,PID);apply(state,{type:'join',pid:PID,name:myName});startHosting()}
@@ -532,9 +604,9 @@ function startHosting(){
   net.sub(T(room+'/act'),a=>{if(!a||typeof a!=='object'||typeof a.pid!=='string')return;if(a.type==='join')a.name=String(a.name||'Player').slice(0,14);if(a.type==='seat'||a.type==='kick')a.seat=+a.seat;hostAct(a)});
   vInit(room);net.sub(T(room+'/emo'),m=>{if(room)showEmo(m)});broadcast();
   hb=setInterval(()=>{state.ts=Date.now();broadcast()},3000);
-  render();
+  render();scheduleBot();
 }
-function hostAct(a){if(apply(state,a)){state.seq++;state.ts=Date.now();broadcast();render()}else if(a.pid===PID&&a.type!=='join')toast('Not allowed right now')}
+function hostAct(a){const pp=state.phase;if(apply(state,a)){state.seq++;state.ts=Date.now();broadcast();render();botCheer(pp);scheduleBot()}else if(a.pid===PID&&a.type!=='join')toast('Not allowed right now')}
 function broadcast(){LS.set('kd_host',{code:room,state});net.pub(T(room+'/state'),state,true)}
 function joinRoom(code){
   const saved=LS.get('kd_host');
@@ -608,7 +680,7 @@ function renderLobby(s,me){
     const team=s.mode==='team'?`<div class="tm t${i%2}">Team ${i%2?'B':'A'}</div>`:'';
     const mic=p&&(p.pid===PID?V.micOn:V.peerMic[p.pid])?' 🎙️':'';
     seats+=`<div class="seat ${p?'full':''}" data-seat="${i}">${team}
-      ${p?`${avatar(p.name,p.pid,'big')}<div class="sn">${esc(p.name)}${mic}</div><div class="sub">${p.pid===s.host?'Host':''}${p.pid===PID?(p.pid===s.host?' · ':'')+'You':''}</div>`:'<div class="av big empty">+</div><div class="sub">Empty seat — tap to sit</div>'}
+      ${p?`${avatar(p.name,p.pid,'big')}<div class="sn">${esc(p.name)}${mic}</div><div class="sub">${p.bot?'Bot · '+p.lvl[0].toUpperCase()+p.lvl.slice(1):(p.pid===s.host?'Host':'')}${p.pid===PID?(p.pid===s.host?' · ':'')+'You':''}</div>`:`<div class="av big empty">+</div><div class="sub">${amHost?'Empty seat':'Empty seat — tap to sit'}</div>${amHost?`<div class="addbot"><button data-ab="${i}" data-l="easy">🤖 Easy</button><button data-ab="${i}" data-l="medium">🤖 Med</button><button data-ab="${i}" data-l="hard">🤖 Hard</button></div>`:''}`}
       ${amHost&&p&&p.pid!==s.host?`<button class="kick" data-kick="${i}">Remove</button>`:''}</div>`}
   app.innerHTML=`<div class="screen">
    <div class="card center"><div class="sub">ROOM CODE</div><div class="bigcode mono">${esc(s.code)}</div>
@@ -619,7 +691,8 @@ function renderLobby(s,me){
    ${amHost?`<button id="st" class="btn wide big" ${full?'':'disabled'}>${full?'Start game':'Waiting for players…'}</button>`:`<div class="wait"><div class="spin sm"></div> Waiting for the host to start…</div>`}
    <button class="btn ghost wide" id="lv">Leave room</button>
    <div class="foot">${connBadge()}</div></div>`;
-  app.querySelectorAll('[data-seat]').forEach(e=>e.onclick=ev=>{if(ev.target.closest('[data-kick]'))return;const i=+e.dataset.seat;if(!s.players[i])act({type:'seat',seat:i})});
+  app.querySelectorAll('[data-ab]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();act({type:'addbot',seat:+b.dataset.ab,lvl:b.dataset.l})});
+  app.querySelectorAll('[data-seat]').forEach(e=>e.onclick=ev=>{if(ev.target.closest('[data-kick]')||ev.target.closest('[data-ab]'))return;const i=+e.dataset.seat;if(!s.players[i])act({type:'seat',seat:i})});
   app.querySelectorAll('[data-kick]').forEach(e=>e.onclick=()=>act({type:'kick',seat:+e.dataset.kick}));
   const txt='Join my Domino game 🁣 Room code: '+s.code+'\n'+link;
   document.getElementById('cp').onclick=()=>{(navigator.clipboard?navigator.clipboard.writeText(link):Promise.reject()).then(()=>toast('Link copied'),()=>toast(link))};
@@ -684,7 +757,7 @@ function renderGame(s,me){
     const cnt=s.hands[i].length;const nm=name(s,i);
     opps+=`<div class="opp ${s.phase==='play'&&s.turn===i?'turn':''} ${mate?'mate':''}">
       ${avatar(nm,p&&p.pid)}${p&&V.peerMic[p.pid]?'<i class="micdot"></i>':''}
-      <div class="oi"><div class="on">${esc(nm)}</div><div class="osub">${mate?'<span class="ptn">Partner</span>':(s.mode==='team'?'<span class="opn">Opponent</span>':'')}</div>
+      <div class="oi"><div class="on">${esc(nm)}${p&&p.bot&&s.n===2?' <span class="botb">BOT</span>':''}</div><div class="osub">${mate?'<span class="ptn">Partner</span>':(s.mode==='team'?'<span class="opn">Opponent</span>':'')}</div>
       <div class="backs">${Array.from({length:s.n===4?1:Math.min(cnt,7)},()=>tileImg(0,0,true,8,'bk',true)).join('')}<span>${s.n===4?'× ':''}${cnt}</span></div></div></div>`}
   const noMove=myTurn&&!canPlay(s,me);
   let st='';
