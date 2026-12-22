@@ -258,20 +258,20 @@ function makeTransport(onStatus){
   connect();
   return{
     sub(t,f){(subs[t]=subs[t]||[]).push(f);topics.add(t);if(client&&client.connected)client.subscribe(t,{qos:1})},
-    pub(t,m,retain){if(client&&client.connected)client.publish(t,JSON.stringify(m),{qos:1,retain:!!retain});(subs[t]||[]).forEach(f=>f(m))}
+    pub(t,m,retain,qos){if(client&&client.connected)client.publish(t,JSON.stringify(m),{qos:qos==null?1:qos,retain:!!retain});(subs[t]||[]).forEach(f=>f(m))}
   };
 }
 const T=k=>'kdomino/v1/'+k;
 
 /* ================= voice chat (WebRTC mesh, MQTT signaling) ================= */
-const ICE={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},
-  {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}]};
+const ICE={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']}]};
 const V={room:null,pcs:{},local:null,micOn:false,spk:true,peerMic:{},pre:{}};
 let vRT=null;
 function vRender(){clearTimeout(vRT);vRT=setTimeout(()=>{if(state)render()},150)}
 function vInit(code){
   V.room=code;
   net.sub(T(code+'/sig'),m=>{if(V.room===code)onSig(m).catch(()=>{})});
+  net.sub(T(code+'/aud'),m=>{if(V.room===code)relayPlay(m)});
   setTimeout(()=>vSend({kind:'hello',mic:V.micOn}),600);
 }
 function vSend(m){if(!V.room)return;m.from=PID;net.pub(T(V.room+'/sig'),m)}
@@ -342,7 +342,7 @@ async function vMic(){
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('This browser does not support the microphone');return}
     try{if(!V.local)V.local=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
     catch(e){toast('Microphone blocked — allow it in your browser settings');return}
-    V.micOn=true;if(typeof attachLevel==='function'&&!SPEAK[PID])attachLevel(PID,V.local);
+    V.micOn=true;if(typeof attachLevel==='function'&&!SPEAK[PID])attachLevel(PID,V.local);relayStart();
   }else V.micOn=false;
   const t=vTrack();
   for(const o of Object.values(V.pcs)){const tr=o.tr||o.pc.getTransceivers()[0];if(tr)tr.sender.replaceTrack(t).catch(()=>{})}
@@ -350,7 +350,45 @@ async function vMic(){
 }
 function vSpk(){V.spk=!V.spk;document.querySelectorAll('#audios audio').forEach(a=>{a.muted=!V.spk});vUnlock();render()}
 function vUnlock(){document.querySelectorAll('#audios audio').forEach(a=>a.play().catch(()=>{}))}
+/* ---- relay voice: audio sent through the game server when a direct (WebRTC) link can't be made ---- */
+const R={proc:null,src:null,buf:[],seq:0,hang:0,peers:{},last:{}};
+const directOK=pid=>{const o=V.pcs[pid];return!!(o&&o.pc.connectionState==='connected')};
+const needRelay=()=>vPeers().some(pid=>!directOK(pid));
+function ulawEnc(x){const M=32635,B=0x84;let s=Math.max(-1,Math.min(1,x))*32767|0,sign=(s>>8)&0x80;if(sign)s=-s;if(s>M)s=M;s+=B;let e=7;for(let m=0x4000;(s&m)===0&&e>0;e--,m>>=1);const man=(s>>(e+3))&0x0F;return~(sign|(e<<4)|man)&0xFF}
+const ULAW=new Float32Array(256);for(let i=0;i<256;i++){const u=~i&0xFF,sign=u&0x80,e=(u>>4)&7,m=u&0x0F;let s=((m<<3)+0x84)<<e;s-=0x84;ULAW[i]=(sign?-s:s)/32768}
+function relayStart(){
+  if(R.proc)return;const ctx=typeof SFX!=='undefined'?SFX.c():null;if(!ctx||!V.local)return;
+  try{R.src=ctx.createMediaStreamSource(V.local);R.proc=ctx.createScriptProcessor(2048,1,1);
+    const ratio=ctx.sampleRate/8000;let pos=0;
+    R.proc.onaudioprocess=e=>{
+      const out=e.outputBuffer.getChannelData(0);out.fill(0);
+      if(!V.micOn||!V.room)return;const inp=e.inputBuffer.getChannelData(0);
+      for(;pos<inp.length;pos+=ratio){const i=pos|0,f=pos-i,a=inp[i],b=i+1<inp.length?inp[i+1]:a;R.buf.push(a+(b-a)*f)}pos-=inp.length;
+      while(R.buf.length>=1600){ // 200 ms frames
+        const fr=R.buf.splice(0,1600);let ss=0;for(const v of fr)ss+=v*v;const rms=Math.sqrt(ss/fr.length);
+        if(rms>0.012)R.hang=4;else if(R.hang>0)R.hang--;
+        if(R.hang>0&&needRelay()){let bin='';for(const v of fr)bin+=String.fromCharCode(ulawEnc(v*1.4));
+          net.pub(T(V.room+'/aud'),{p:PID,s:R.seq++,d:btoa(bin)},false,0)}
+      }};
+    R.src.connect(R.proc);R.proc.connect(ctx.destination);
+  }catch(e){R.proc=null}
+}
+function relayStop(){try{R.src&&R.src.disconnect();R.proc&&R.proc.disconnect()}catch(e){}R.proc=null;R.src=null;R.buf=[]}
+function relayPlay(m){
+  if(!m||typeof m.p!=='string'||m.p===PID||typeof m.d!=='string'||m.d.length>4000)return;
+  if(directOK(m.p)||!V.spk)return;
+  const ctx=typeof SFX!=='undefined'?SFX.c():null;if(!ctx)return;
+  let bin;try{bin=atob(m.d)}catch(e){return}
+  const buf=ctx.createBuffer(1,bin.length,8000),ch=buf.getChannelData(0);for(let i=0;i<bin.length;i++)ch[i]=ULAW[bin.charCodeAt(i)];
+  const pr=R.peers[m.p]||(R.peers[m.p]={t:0});const now=ctx.currentTime;
+  if(pr.t<now+0.05||pr.t>now+1.2)pr.t=now+0.25; // jitter buffer
+  const s=ctx.createBufferSource();s.buffer=buf;s.connect(ctx.destination);s.start(pr.t);pr.t+=buf.duration;
+  R.last[m.p]=Date.now();
+  if(typeof mark==='function'){mark(m.p,true);clearTimeout(pr.tm);pr.tm=setTimeout(()=>mark(m.p,false),500)}
+}
+const relayActive=()=>Object.keys(R.last).some(p=>Date.now()-R.last[p]<15000);
 function vLeave(){
+  relayStop();R.peers={};R.last={};
   for(const pid of Object.keys(V.pcs))vClose(pid);
   if(V.local)V.local.getTracks().forEach(t=>t.stop());
   V.local=null;V.micOn=false;V.room=null;V.peerMic={};V.pre={};
@@ -695,7 +733,7 @@ function voiceBtns(game){
   const extra=game?`<button class="ib" id="emob">${ICON.emo}<span>React</span></button>`:'';
   const sfx=game?`<button class="ib" id="sfx">${SFX.on?ICON.note:ICON.noteOff}<span>${SFX.on?'Sounds':'Muted'}</span></button>`:'';
   return extra+`<button class="ib ${V.micOn?'live':''}" id="mic" title="Microphone">${V.micOn?ICON.mic:ICON.micOff}<span>${V.micOn?'Mic on':'Mic'}</span></button>
-  <button class="ib" id="spk" title="Sound">${V.spk?ICON.spk:ICON.spkOff}<span>${peers?('Voice '+vConnected()+'/'+peers):'Voice'}</span></button>`+sfx;
+  <button class="ib" id="spk" title="Sound">${V.spk?ICON.spk:ICON.spkOff}<span>${peers?(vConnected()===peers?'Voice '+peers+'/'+peers:(relayActive()||V.micOn?'Voice relay':'Voice '+vConnected()+'/'+peers)):'Voice'}</span></button>`+sfx;
 }
 function bindVoice(){const m=document.getElementById('mic');if(m)m.onclick=vMic;const s=document.getElementById('spk');if(s)s.onclick=vSpk;
   const fx=document.getElementById('sfx');if(fx)fx.onclick=()=>{SFX.on=!SFX.on;LS.set('kd_sfx',SFX.on);render()};
