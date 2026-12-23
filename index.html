@@ -222,6 +222,7 @@ button.score{color:var(--txt);cursor:pointer}
 .nv svg{width:22px;height:22px;fill:currentColor;flex:none}
 .nv.on{background:linear-gradient(180deg,#2fbf71,#1c8a4f);color:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.15),0 8px 20px rgba(47,191,113,.3)}
 .nv:not(.on):active{background:rgba(255,255,255,.06)}
+.getapp{text-decoration:none;color:var(--gold2)!important;font-size:15px}.getapp span{color:var(--gold2)}
 .sidefoot{margin-top:auto;padding:8px}
 .hmain{flex:1;min-width:0;display:flex;flex-direction:column;padding:14px 16px 20px;gap:14px}
 .htop{display:flex;align-items:center;gap:10px;flex-wrap:nowrap}
@@ -886,7 +887,7 @@ function home(err){
    <aside class="side">
      <div class="brand">${tileImg(6,6,true,16)}<div><b>DOMINO</b><small>with friends</small></div></div>
      ${nav('home',ICON.home,'Home')}${nav('play',ICON.users,'Online')}${nav('bots',ICON.bot,'Practice')}${nav('rules',ICON.book,'Rules')}${nav('set',ICON.gear,'Settings')}
-     <div class="sidefoot">${connBadge()}</div>
+     ${/Android/i.test(navigator.userAgent)&&!document.referrer.startsWith('android-app://')&&!matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches?`<a class="nv getapp" href="Domino.apk" download>📲<span>Get app</span></a>`:''}<div class="sidefoot">${connBadge()}</div>
    </aside>
    <main class="hmain">
      <header class="htop">
