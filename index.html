@@ -345,7 +345,7 @@ button.score{color:var(--txt);cursor:pointer}
 #rot .ph{width:56px;height:96px;border:4px solid var(--gold2);border-radius:12px;animation:rotph 1.8s ease-in-out infinite}
 @keyframes rotph{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
 #rot b{font-size:20px}#rot small{color:var(--mut)}
-@media (orientation:portrait) and (pointer:coarse) and (max-width:700px){body.landonly #rot{display:flex}}
+
 .confetti{position:fixed;inset:0;z-index:80;pointer-events:none}
 @media (min-width:700px){.table{margin:0 auto;width:min(100% - 20px,900px)}}
 </style>
@@ -1260,14 +1260,11 @@ function drawBoard(s){
   bd.innerHTML=h;freshIdx=-1;
 }
 let rzT;window.addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{if(dragging)return;if(state&&state.phase!=='lobby')render();},150)});
-/* landscape: lock on phones, show rotate hint otherwise */
-(function(){const coarse=matchMedia('(pointer:coarse)').matches;if(!coarse)return;
-  document.body.classList.add('landonly');
-  const rot=document.createElement('div');rot.id='rot';rot.innerHTML='<div class="ph"></div><b>Turn your phone sideways</b><small>Domino plays in landscape</small><button class="btn" id="rotb">Go full screen</button><button class="btn ghost" id="rotp" style="font-size:13px">Keep portrait</button>';document.body.appendChild(rot);
-  rot.querySelector('#rotp').onclick=()=>{LS.set('kd_port',true);document.body.classList.remove('landonly')};if(LS.get('kd_port'))document.body.classList.remove('landonly');
-  let tried=0;const lock=async()=>{try{const el=document.documentElement;if(!document.fullscreenElement&&el.requestFullscreen)await el.requestFullscreen({navigationUI:'hide'});if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape')}catch(e){}};
-  rot.querySelector('#rotb').onclick=lock;
-  document.addEventListener('pointerdown',()=>{if(LS.get('kd_port'))return;if(tried++<1||(!document.fullscreenElement&&matchMedia('(orientation:portrait)').matches))lock()},true);
+/* landscape: try to lock on phones, never block */
+(function(){if(!matchMedia('(pointer:coarse)').matches)return;
+  const lock=async()=>{try{const el=document.documentElement;if(!document.fullscreenElement&&el.requestFullscreen)await el.requestFullscreen({navigationUI:'hide'});if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape')}catch(e){}};
+  let tried=0,hinted=0;
+  document.addEventListener('pointerup',e=>{if(tried>=2||document.fullscreenElement)return;if(e.target.closest&&e.target.closest('input'))return;tried++;lock().then(()=>{if(!hinted&&matchMedia('(orientation:portrait)').matches){hinted=1;try{toast('Tip: turn your phone sideways 🔄')}catch(_){}}})},true);
 })();
 function confirmBox(title,text,okLabel,onOk){
   const d=document.createElement('div');d.className='overlay';
