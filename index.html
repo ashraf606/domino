@@ -15,7 +15,9 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-512.png">
+<meta name="apple-mobile-web-app-title" content="Domino">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -223,6 +225,8 @@ button.score{color:var(--txt);cursor:pointer}
 .nv.on{background:linear-gradient(180deg,#2fbf71,#1c8a4f);color:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.15),0 8px 20px rgba(47,191,113,.3)}
 .nv:not(.on):active{background:rgba(255,255,255,.06)}
 .getapp{text-decoration:none;color:var(--gold2)!important;font-size:15px}.getapp span{color:var(--gold2)}
+.side{padding-left:max(12px,env(safe-area-inset-left))}.hmain{padding-right:max(16px,env(safe-area-inset-right))}
+.iosbox ol{margin:6px 0 14px;padding-left:20px;line-height:1.9;color:#d7e3dd}.iosbox .shr{display:inline-flex;vertical-align:middle;width:22px;height:22px;background:#2a6fd6;border-radius:5px;align-items:center;justify-content:center}.iosbox .shr svg{width:14px;height:14px;fill:#fff}
 .sidefoot{margin-top:auto;padding:8px}
 .hmain{flex:1;min-width:0;display:flex;flex-direction:column;padding:14px 16px 20px;gap:14px}
 .htop{display:flex;align-items:center;gap:10px;flex-wrap:nowrap}
@@ -255,8 +259,8 @@ button.score{color:var(--txt);cursor:pointer}
 .tg.on{background:#2fbf71}.tg.on i{left:25px}
 .hm .err.banner{margin:0}
 @media (max-width:900px) and (orientation:portrait){.cards{grid-template-columns:1fr 1fr}.hc.big{grid-column:1/-1}}
-@media (orientation:landscape) and (max-height:560px){.hc{min-height:0}.cards{grid-template-columns:1.15fr 1fr 1fr}.hc h2{font-size:22px}.hc p{font-size:12px}.cta{padding:11px;font-size:15px}.htop .stat small{font-size:9px}.hmain{gap:10px;padding:10px 14px}.hc-body{gap:7px;padding:12px}.seg.dark button{padding:8px 2px;font-size:12px;letter-spacing:0}.joinrow{flex-direction:column}.joinrow .cta{width:100%;padding:11px}.joinrow .codein{padding:11px}}
-@media (max-width:760px){
+@media (orientation:landscape) and (max-height:560px){.hc{min-height:0}.cards{grid-template-columns:1.15fr 1fr 1fr}.hc h2{font-size:22px}.hc p{font-size:12px}.cta{padding:11px;font-size:15px}.htop .stat small{font-size:9px}.hmain{gap:10px;padding:10px 14px}.hc-body{gap:7px;padding:12px}.seg.dark button{padding:8px 2px;font-size:12px;letter-spacing:0}.joinrow{flex-direction:column}.joinrow .cta{width:100%;padding:11px}.joinrow .codein{padding:11px}.side{width:150px;padding-top:10px;padding-bottom:10px;gap:2px}.brand{margin:0 4px 8px}.brand b{font-size:14px}.nv{padding:9px 10px;font-size:13px;gap:9px}.nv svg{width:19px;height:19px}.stat .sk{font-size:16px}.stat{padding:5px 9px}.prof .av{width:34px;height:34px}}
+@media (max-width:760px) and (orientation:portrait){
   .hm{flex-direction:column}
   .side{position:fixed;left:0;right:0;bottom:0;width:auto;flex-direction:row;justify-content:space-around;padding:6px 6px calc(6px + env(safe-area-inset-bottom));border-right:0;border-top:1px solid var(--line);z-index:30;gap:2px}
   .brand,.sidefoot{display:none}
@@ -879,6 +883,16 @@ function askName(then){
   const go=()=>{const v=i.value.trim();if(!v){i.focus();return}myName=v;LS.set('kd_name',v);d.remove();const n=document.getElementById('nm');if(n)n.value=v;then()};
   d.querySelector('#ok').onclick=go;i.onkeydown=e=>{if(e.key==='Enter')go()}}
 let pickMode='solo',pracMode=LS.get('kd_pm')||'solo',pracLvl=LS.get('kd_lv')||'medium',navTab='home';
+const isIOS=()=>/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const isInstalled=()=>document.referrer.startsWith('android-app://')||navigator.standalone||matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches;
+function getAppBtn(){if(isInstalled())return '';if(/Android/i.test(navigator.userAgent))return `<a class="nv getapp" href="Domino.apk" download>📲<span>Get app</span></a>`;if(isIOS())return `<button class="nv getapp" id="iosget">📲<span>Get app</span></button>`;return ''}
+function iosBox(){const d=document.createElement('div');d.className='overlay';
+  d.innerHTML=`<div class="modal sm iosbox"><div class="mt sm">Add Domino to your iPhone</div><ol>
+   <li>Open this page in <b>Safari</b></li>
+   <li>Tap Share <span class="shr"><svg viewBox="0 0 24 24"><path d="M12 2l4 4h-3v9h-2V6H8zM5 10h3v2H6v8h12v-8h-2v-2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1z"/></svg></span> at the bottom</li>
+   <li>Choose <b>Add to Home Screen</b>, then <b>Add</b></li>
+   <li>Open <b>Domino</b> from your home screen and turn the phone sideways</li></ol>
+   <button class="btn wide" id="cl">Got it</button></div>`;document.body.appendChild(d);d.querySelector('#cl').onclick=()=>d.remove();d.onclick=e=>{if(e.target===d)d.remove()}}
 function home(err){
   vLeave();clearTimeout(botT);clearInterval(hb);clearInterval(pingT);clearInterval(takeT);clearInterval(joinTimer);room=null;state=null;amHost=false;
   const pre=(params.get('r')||'').toUpperCase();const st=STATS();
@@ -887,7 +901,7 @@ function home(err){
    <aside class="side">
      <div class="brand">${tileImg(6,6,true,16)}<div><b>DOMINO</b><small>with friends</small></div></div>
      ${nav('home',ICON.home,'Home')}${nav('play',ICON.users,'Online')}${nav('bots',ICON.bot,'Practice')}${nav('rules',ICON.book,'Rules')}${nav('set',ICON.gear,'Settings')}
-     ${/Android/i.test(navigator.userAgent)&&!document.referrer.startsWith('android-app://')&&!matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches?`<a class="nv getapp" href="Domino.apk" download>📲<span>Get app</span></a>`:''}<div class="sidefoot">${connBadge()}</div>
+     ${getAppBtn()}<div class="sidefoot">${connBadge()}</div>
    </aside>
    <main class="hmain">
      <header class="htop">
@@ -910,7 +924,7 @@ function home(err){
        <article class="hc" id="c-bots" style="${ART.robot?`--img:url(${ART.robot})`:''}">
          <div class="hc-body"><h2>Practice</h2><p>Quick game vs bots</p>
            <div class="seg dark"><button data-pm="solo" class="${pracMode==='solo'?'on':''}">Singles</button><button data-pm="team" class="${pracMode==='team'?'on':''}">Teams</button></div>
-           <div class="seg dark lv"><button data-lv="easy" class="${pracLvl==='easy'?'on':''}">Easy</button><button data-lv="medium" class="${pracLvl==='medium'?'on':''}">Medium</button><button data-lv="hard" class="${pracLvl==='hard'?'on':''}">Hard</button></div>
+           <div class="seg dark lv"><button data-lv="easy" class="${pracLvl==='easy'?'on':''}">Easy</button><button data-lv="medium" class="${pracLvl==='medium'?'on':''}">Normal</button><button data-lv="hard" class="${pracLvl==='hard'?'on':''}">Hard</button></div>
            <button id="pb" class="cta gold">${ICON.play} PLAY NOW</button></div></article>
      </section>
    </main></div>`;
@@ -925,6 +939,7 @@ function home(err){
   document.getElementById('cb').onclick=()=>{nameNow();askName(()=>createRoom(pickMode))};
   document.getElementById('pb').onclick=()=>{nameNow();askName(()=>startPractice(pracMode,pracLvl))};
   document.getElementById('jb').onclick=()=>{nameNow();const c=document.getElementById('cd').value.trim().toUpperCase();if(c.length!==5){toast('Room code is 5 characters');document.getElementById('cd').focus();return}askName(()=>joinRoom(c))};
+  const ig=document.getElementById('iosget');if(ig)ig.onclick=iosBox;
   app.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{const k=b.dataset.nav;
     if(k==='rules')return rulesBox();if(k==='set')return settingsBox();
     navTab=k;app.querySelectorAll('.nv').forEach(x=>x.classList.toggle('on',x.dataset.nav===k));
