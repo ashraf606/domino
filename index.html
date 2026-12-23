@@ -211,6 +211,8 @@ button.score{color:var(--txt);cursor:pointer}
 .pl.fly,.ht.fly,.tile.fly{animation:fly 1.1s cubic-bezier(.2,.6,.4,1) forwards!important}
 @keyframes fly{to{transform:translate(var(--tx),var(--ty)) rotate(var(--rot));opacity:0}}
 .netbar{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:90;display:flex;align-items:center;gap:8px;background:rgba(60,20,16,.95);border:1px solid rgba(255,107,94,.5);color:#ffd0ca;padding:8px 14px;border-radius:12px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.opp.offline{opacity:.55;border-color:rgba(255,107,94,.45)}
+.offb{font-size:9px;font-weight:800;color:#ff8f86;border:1px solid rgba(255,107,94,.5);border-radius:5px;padding:1px 4px;vertical-align:middle}
 .confetti{position:fixed;inset:0;z-index:80;pointer-events:none}
 @media (min-width:700px){.table{margin:0 auto;width:min(100% - 20px,900px)}}
 </style>
@@ -246,13 +248,14 @@ function makeTransport(onStatus){
     setTimeout(()=>onStatus(true),50);
     return{sub(t,f){(subs[t]=subs[t]||[]).push(f)},pub(t,m){bc.postMessage({t,m});(subs[t]||[]).forEach(f=>f(m))},connected(){return true}};
   }
-  let client=null,bi=0,topics=new Set();const CID=Math.random().toString(36).slice(2,10);
+  let client=null,bi=0,topics=new Set();const outbox=[];const CID=Math.random().toString(36).slice(2,10);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&client&&!client.connected){try{client.reconnect()}catch(e){}}});
   window.addEventListener('online',()=>{if(client&&!client.connected){try{client.reconnect()}catch(e){}}});
   function connect(){
     client=mqtt.connect(BROKER,{clientId:'kd_'+PID+'_'+CID,reconnectPeriod:1500,connectTimeout:8000,keepalive:30,clean:true});
     let ok=false;
-    client.on('connect',()=>{ok=true;downSince=0;onStatus(true);topics.forEach(t=>client.subscribe(t,{qos:1}))});
+    client.on('connect',()=>{ok=true;downSince=0;onStatus(true);topics.forEach(t=>client.subscribe(t,{qos:1}));
+      const q=outbox.splice(0);for(const x of q)client.publish(x.t,JSON.stringify(Object.assign({},x.m,{_o:CID})),{qos:1,retain:x.r})});
     client.on('close',()=>{if(!downSince)downSince=Date.now();onStatus(false)});
     client.on('error',()=>{});
     client.on('message',(t,buf)=>{let m;try{m=JSON.parse(buf.toString())}catch(e){return}if(m&&m._o===CID)return;(subs[t]||[]).forEach(f=>f(m))});
@@ -266,7 +269,10 @@ function makeTransport(onStatus){
   },3000);
   return{
     sub(t,f){(subs[t]=subs[t]||[]).push(f);topics.add(t);if(client&&client.connected)client.subscribe(t,{qos:1})},
-    pub(t,m,retain,qos){if(client&&client.connected){const o=Object.assign({},m,{_o:CID});client.publish(t,JSON.stringify(o),{qos:qos==null?1:qos,retain:!!retain})}(subs[t]||[]).forEach(f=>f(m))},
+    pub(t,m,retain,qos){
+      if(client&&client.connected){const o=Object.assign({},m,{_o:CID});client.publish(t,JSON.stringify(o),{qos:qos==null?1:qos,retain:!!retain})}
+      else if(qos!==0){if(retain){for(let i=outbox.length-1;i>=0;i--)if(outbox[i].t===t&&outbox[i].r)outbox.splice(i,1)}outbox.push({t,m,r:!!retain});if(outbox.length>60)outbox.shift()} // send when back online
+      (subs[t]||[]).forEach(f=>f(m))},
     connected(){return!!(client&&client.connected)}
   };
 }
@@ -606,6 +612,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
   const r=g.createRadialGradient(300,260,40,300,300,430);r.addColorStop(0,'#17704f');r.addColorStop(.7,'#0d4a36');r.addColorStop(1,'#08321f');g.fillStyle=r;g.fillRect(0,0,600,600);
   const im=g.getImageData(0,0,600,600),d=im.data;for(let i=0;i<d.length;i+=4){const n=(Math.random()-.5)*14;d[i]+=n;d[i+1]+=n;d[i+2]+=n}g.putImageData(im,0,0);
   document.documentElement.style.setProperty('--feltimg','url('+c.toDataURL('image/jpeg',.85)+')')}catch(e){}})();
+const pageStart=Date.now();
 /* ================= app state ================= */
 const app=document.getElementById('app');
 let net=null,connected=false,room=null,state=null,amHost=false,myName=LS.get('kd_name')||'',toastT=null,joinTimer=null,hb=null;
@@ -680,7 +687,7 @@ function startPractice(mode,lvl){
 /* ================= screens ================= */
 let pickMode='solo',pracMode=LS.get('kd_pm')||'solo',pracLvl=LS.get('kd_lv')||'medium';
 function home(err){
-  vLeave();clearTimeout(botT);clearInterval(hb);clearInterval(joinTimer);room=null;state=null;amHost=false;
+  vLeave();clearTimeout(botT);clearInterval(hb);clearInterval(pingT);clearInterval(takeT);clearInterval(joinTimer);room=null;state=null;amHost=false;
   const pre=(params.get('r')||'').toUpperCase();
   app.innerHTML=`<div class="screen">
    <div class="logo">${tileImg(6,6,true,34)}${tileImg(5,5,true,34,'tilt')}<div><h1>DOMINO</h1><p>Play with friends · online</p></div></div>
@@ -706,31 +713,84 @@ function home(err){
   document.getElementById('jb').onclick=()=>{if(!getName())return;const c=document.getElementById('cd').value.trim().toUpperCase();if(c.length!==5){toast('Room code is 5 characters');return}joinRoom(c)};
 }
 function createRoom(mode){room=genCode();amHost=true;state=newGame(mode,room,PID);apply(state,{type:'join',pid:PID,name:myName});startHosting()}
+/* ---- room wiring shared by host and players; any player can take over if the host disappears ---- */
+const SUBBED=new Set();const LAST={};let hostSeen=0,pingT=null,takeT=null;
+function wire(code){
+  if(SUBBED.has(code))return;SUBBED.add(code);
+  net.sub(T(code+'/act'),a=>{if(room!==code||!amHost)return;if(!a||typeof a!=='object'||typeof a.pid!=='string')return;
+    if(a.type==='join')a.name=String(a.name||'Player').slice(0,14);if(a.type==='seat'||a.type==='kick'||a.type==='addbot')a.seat=+a.seat;hostAct(a)});
+  net.sub(T(code+'/state'),m=>onState(code,m));
+  net.sub(T(code+'/ping'),m=>{if(room===code&&m&&typeof m.pid==='string')LAST[m.pid]=Date.now()});
+  net.sub(T(code+'/emo'),m=>{if(room===code)showEmo(m)});
+  vInit(code);
+}
+function newer(m,s){return !s||m.seq>s.seq||(m.seq===s.seq&&m.host<s.host)}
+function onState(code,m){
+  if(!m||m.code!==code||room!==code||typeof m.seq!=='number')return;
+  if(m.host!==PID){hostSeen=Date.now();LAST[m.host]=Date.now()}
+  if(amHost){ // another host took over while we were away: step down and follow them
+    if(m.host!==PID&&newer(m,state)){amHost=false;clearInterval(hb);clearTimeout(botT);LS.set('kd_host',null);state=m;toast(name(m,m.players.findIndex(p=>p&&p.pid===m.host))+' is hosting now');render()}
+    return}
+  if(state&&state._pred){if(m.seq<state.seq&&Date.now()-state._pred<4000)return;state=m;render();return} // keep my instant move until the host confirms it
+  if(state&&!(m.seq>state.seq||(m.seq===state.seq&&m.host<=state.host)))return; // ignore stale copies (e.g. from a host that was replaced)
+  state=m;render();
+}
+function startPresence(){
+  clearInterval(pingT);clearInterval(takeT);
+  pingT=setInterval(()=>{if(room&&net.connected())net.pub(T(room+'/ping'),{pid:PID},false,0)},3000);
+  takeT=setInterval(()=>{checkTakeover();autoPilot()},2000);
+}
+function checkTakeover(){
+  if(!room||amHost||!state||!net.connected()||!state.players)return;
+  if(Date.now()-hostSeen<7000)return;
+  const hs=state.players.findIndex(p=>p&&p.pid===state.host);
+  for(let k=1;k<=state.n;k++){const i=((hs<0?0:hs)+k)%state.n,p=state.players[i];
+    if(!p||p.bot||p.pid===state.host)continue;
+    if(p.pid===PID){takeOver();return}
+    if(Date.now()-(LAST[p.pid]||0)<8000)return; // someone before me is online — they take over
+  }
+}
+let turnKey='',turnSince=0;
+function autoPilot(){ // host plays for a player who has dropped off, so nobody is stuck waiting
+  if(!amHost||!state||state.phase!=='play'||Date.now()<slamUntil)return;
+  const k=state.seq+':'+state.turn;if(k!==turnKey){turnKey=k;turnSince=Date.now();return}
+  const seats=state.openStart||[state.turn];
+  const off=i=>{const p=state.players[i];return p&&!p.bot&&p.pid!==PID&&Date.now()-(LAST[p.pid]||0)>12000};
+  if(!seats.every(off)||Date.now()-turnSince<8000)return;
+  const seat=seats[0],p=state.players[seat];
+  const mv=botPick(state,seat,'medium');hostAct({...mv,pid:p.pid});
+  if(state.log)state.log+=' (auto — player offline)';
+}
+function takeOver(){
+  amHost=true;const s=state;delete s._pred;s.host=PID;s.seq++;s.ts=Date.now();
+  s.log='Host disconnected — '+(myName||'a player')+' took over';
+  toast('You are hosting now — the game continues');
+  startHosting();
+}
 function startHosting(){
-  ensureNet();
-  net.sub(T(room+'/act'),a=>{if(!a||typeof a!=='object'||typeof a.pid!=='string')return;if(a.type==='join')a.name=String(a.name||'Player').slice(0,14);if(a.type==='seat'||a.type==='kick')a.seat=+a.seat;hostAct(a)});
-  vInit(room);net.sub(T(room+'/emo'),m=>{if(room)showEmo(m)});broadcast();
+  ensureNet();wire(room);startPresence();clearInterval(hb);
+  broadcast();
   hb=setInterval(()=>{state.ts=Date.now();broadcast()},3000);
   render();scheduleBot();
 }
 function hostAct(a){const pp=state.phase;if(apply(state,a)){state.seq++;state.ts=Date.now();broadcast();render();botCheer(pp);scheduleBot()}else if(a.pid===PID&&a.type!=='join')toast('Not allowed right now')}
 function broadcast(){LS.set('kd_host',{code:room,state});net.pub(T(room+'/state'),state,true)}
 function joinRoom(code){
-  const saved=LS.get('kd_host');
-  if(saved&&saved.code===code&&saved.state&&saved.state.host===PID){room=code;amHost=true;state=saved.state;apply(state,{type:'join',pid:PID,name:myName});startHosting();return}
-  room=code;amHost=false;state=null;ensureNet();
+  room=code;amHost=false;state=null;hostSeen=Date.now();ensureNet();
   app.innerHTML=`<div class="screen"><div class="card center"><div class="spin"></div><div>Joining room <b class="mono">${esc(code)}</b>…</div><div class="foot">${connBadge()}</div><button class="btn ghost" id="bk">Back</button></div></div>`;
   document.getElementById('bk').onclick=()=>home();
-  let gotAny=false;
-  net.sub(T(code+'/state'),m=>{
-    if(!m||m.code!==code||room!==code)return;gotAny=true;
-    if(state&&state._pred&&m.seq<state.seq&&Date.now()-state._pred<4000)return; // keep optimistic move until host confirms
-    state=m;render();
-  });
-  vInit(code);net.sub(T(code+'/emo'),m=>{if(room===code)showEmo(m)});
+  wire(code);startPresence();
+  const saved=LS.get('kd_host');
+  if(saved&&saved.code===code&&saved.state&&saved.state.host===PID){
+    // we were hosting this room: resume unless someone else took over meanwhile
+    setTimeout(()=>{if(room!==code||amHost)return;
+      if(state&&state.host!==PID&&state.seq>=saved.state.seq)return; // follow the new host
+      amHost=true;state=state&&state.seq>saved.state.seq?Object.assign(state,{host:PID}):saved.state;
+      apply(state,{type:'join',pid:PID,name:myName});state.seq++;startHosting()},2500);
+    return}
   const send=()=>net.pub(T(code+'/act'),{type:'join',pid:PID,name:myName});
-  send();joinTimer=setInterval(()=>{if(!state||!state.players.some(p=>p&&p.pid===PID))send()},2500);
-  setTimeout(()=>{if(!gotAny&&room===code)home('Room not found — check the code or ask the host to keep the game open')},15000);
+  send();clearInterval(joinTimer);joinTimer=setInterval(()=>{if(room!==code){clearInterval(joinTimer);return}if(!state||!state.players.some(p=>p&&p.pid===PID))send()},2500);
+  setTimeout(()=>{if(!state&&room===code)home('Room not found — check the code or ask the host to keep the game open')},15000);
 }
 function act(a){
   a.pid=PID;
@@ -884,9 +944,10 @@ function renderGame(s,me){
   let opps='';
   for(const i of order){const p=s.players[i],mate=s.mode==='team'&&me>=0&&i%2===me%2;
     const cnt=s.hands[i].length;const nm=name(s,i);
-    opps+=`<div class="opp ${isTurnSeat(s,i)?'turn':''} ${mate?'mate':''}">
+    const off=p&&!p.bot&&p.pid!==PID&&Date.now()-(LAST[p.pid]||(p.pid===s.host?hostSeen:0))>10000&&Date.now()-pageStart>12000;
+    opps+=`<div class="opp ${isTurnSeat(s,i)?'turn':''} ${off?'offline':''} ${mate?'mate':''}">
       ${avatar(nm,p&&p.pid)}${p&&V.peerMic[p.pid]?'<i class="micdot"></i>':''}
-      <div class="oi"><div class="on">${esc(nm)}${p&&p.bot&&s.n===2?' <span class="botb">BOT</span>':''}</div><div class="osub">${mate?'<span class="ptn">Partner</span>':(s.mode==='team'?'<span class="opn">Opponent</span>':'')}</div>
+      <div class="oi"><div class="on">${off?'<span class="offb">OFFLINE</span> ':''}${esc(nm)}${p&&p.bot&&s.n===2?' <span class="botb">BOT</span>':''}</div><div class="osub">${mate?'<span class="ptn">Partner</span>':(s.mode==='team'?'<span class="opn">Opponent</span>':'')}</div>
       <div class="backs">${Array.from({length:s.n===4?1:Math.min(cnt,7)},()=>tileImg(0,0,true,8,'bk',true)).join('')}<span>${s.n===4?'× ':''}${cnt}</span></div></div></div>`}
   const noMove=myTurn&&!canPlay(s,me);
   let st='';
@@ -904,7 +965,7 @@ function renderGame(s,me){
   app.innerHTML=`<div id="game">
    <div class="top"><div class="meta"><div class="mono">${esc(s.code)}</div><div>Round ${s.round}${s.n===2?` · Pile ${s.boneyard.length}`:''}</div></div>
      <div class="topr"><button class="score" id="sb">${scoreHTML(s,me)}</button><button class="xb" id="lv" title="Leave">${ICON.exit}</button></div></div>
-   ${alive?'':'<div class="banner">Host connection lost — waiting for the host to come back…</div>'}
+   ${alive?'':'<div class="banner">Host connection lost — switching host…</div>'}
    <div class="opps n${s.n}">${opps}</div>
    <div class="table" id="bw"><div class="felt" id="bd"></div><div class="hint">${!s.chain.length?(myTurn?'Drop your first tile here':'Waiting for the first tile…'):''}</div>
      ${s.chain.length?`<div class="ends"><span>${s.ends[0]}</span><span>${s.ends[1]}</span></div>`:''}</div>
