@@ -560,7 +560,8 @@ function tileURL(a,b,vert,back){
     if(vert){c.moveTo(12,U);c.lineTo(W-12,U)}else{c.moveTo(U,12);c.lineTo(U,H-12)}c.stroke();
     const pin=c.createRadialGradient(W/2-2,H/2-2,1,W/2,H/2,8);pin.addColorStop(0,'#fff3c4');pin.addColorStop(1,'#b8892c');
     c.fillStyle=pin;c.beginPath();c.arc(W/2,H/2,6.5,0,7);c.fill();
-    const half=(v,ox,oy)=>{for(const p of PP[v]){const cx=ox+U*(0.24+0.26*(p%3)),cy=oy+U*(0.24+0.26*Math.floor(p/3));
+    const half=(v,ox,oy)=>{for(const p of PP[v]){let col=p%3,row=Math.floor(p/3);if(!vert){const t=col;col=row;row=t} // pips turn with the tile, like a real domino
+      const cx=ox+U*(0.24+0.26*col),cy=oy+U*(0.24+0.26*row);
       const pg=c.createRadialGradient(cx-2,cy-2,1,cx,cy,10);pg.addColorStop(0,'#4a4a4a');pg.addColorStop(1,'#050505');
       c.fillStyle=pg;c.beginPath();c.arc(cx,cy,U*0.088,0,7);c.fill()}};
     if(vert){half(a,0,0);half(b,0,U)}else{half(a,0,0);half(b,U,0)}
