@@ -864,10 +864,10 @@ function settingsBox(){const d=document.createElement('div');d.className='overla
   d.innerHTML=`<div class="modal sm"><div class="mt sm">Settings</div>
    <label>Your name</label><input id="snm" maxlength="14" value="${esc(myName)}">
    <div class="srow"><span>Sound effects</span><button class="tg ${SFX.on?'on':''}" id="ssfx"><i></i></button></div>
-   <div class="srow"><span>Always landscape</span><button class="tg ${LS.get('kd_port')?'':'on'}" id="sland"><i></i></button></div><div class="srow"><span>Reset my stats</span><button class="btn ghost" id="srst">Reset</button></div>
+   <div class="srow"><span>Always landscape</span><button class="tg ${LS.get('kd_noland')?'':'on'}" id="sland"><i></i></button></div><div class="srow"><span>Reset my stats</span><button class="btn ghost" id="srst">Reset</button></div>
    <button class="btn wide" id="cl">Save</button></div>`;document.body.appendChild(d);
   d.querySelector('#ssfx').onclick=e=>{SFX.on=!SFX.on;LS.set('kd_sfx',SFX.on);e.currentTarget.classList.toggle('on',SFX.on)};
-  d.querySelector('#sland').onclick=e=>{const on=!!LS.get('kd_port');LS.set('kd_port',!on);e.currentTarget.classList.toggle('on',on);applyRot()};d.querySelector('#srst').onclick=()=>{LS.set('kd_stats',null);toast('Stats reset')};
+  d.querySelector('#sland').onclick=e=>{const on=!!LS.get('kd_noland');LS.set('kd_noland',!on);e.currentTarget.classList.toggle('on',on);applyRot()};d.querySelector('#srst').onclick=()=>{LS.set('kd_stats',null);toast('Stats reset')};
   d.querySelector('#cl').onclick=()=>{const v=d.querySelector('#snm').value.trim();if(v){myName=v;LS.set('kd_name',v)}d.remove();home()}}
 function askName(then){
   if(myName)return then();
@@ -894,7 +894,7 @@ const VW=()=>ROT()?innerHeight:innerWidth,VH=()=>ROT()?innerWidth:innerHeight;
 function pt(x,y){return ROT()?{x:y,y:innerWidth-x}:{x,y}}
 function rect(el){const r=el.getBoundingClientRect();if(!ROT())return r;return{left:r.top,top:innerWidth-r.right,right:r.bottom,bottom:innerWidth-r.left,width:r.height,height:r.width}}
 function applyRot(){const h=document.documentElement;const phone=matchMedia('(pointer:coarse)').matches&&Math.max(innerWidth,innerHeight)<=1100&&Math.min(innerWidth,innerHeight)<=600;
-  const want=phone&&innerHeight>innerWidth&&!LS.get('kd_port');const was=h.classList.contains('rot');h.classList.toggle('rot',want);
+  const want=phone&&innerHeight>innerWidth&&!LS.get('kd_noland');const was=h.classList.contains('rot');h.classList.toggle('rot',want);
   h.style.setProperty('--SW',innerWidth+'px');h.style.setProperty('--VW',VW()+'px');h.style.setProperty('--VH',VH()+'px');return was!==want}
 function home(err){
   vLeave();clearTimeout(botT);clearInterval(hb);clearInterval(pingT);clearInterval(takeT);clearInterval(joinTimer);room=null;state=null;amHost=false;
@@ -1262,7 +1262,12 @@ function drawBoard(s){
   if(L.ends){for(const k of['L','R'])h+=`<div class="endmk" data-end="${k}" style="left:${L.ends[k].x}px;top:${L.ends[k].y}px"></div>`}
   bd.innerHTML=h;freshIdx=-1;
 }
-let rzT;applyRot();window.addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{if(dragging)return;const ch=applyRot();if(state&&state.phase!=='lobby')render();else if(ch&&!state&&document.querySelector('.hm'))home();},150)});
+let rzT;applyRot();
+function rotCheck(){if(dragging)return;if(applyRot()){if(state&&state.phase!=='lobby')render();else if(!state&&document.querySelector('.hm'))home();else render&&state&&render()}}
+['load','orientationchange','pageshow','focus'].forEach(ev=>addEventListener(ev,()=>setTimeout(rotCheck,120)));
+if(screen.orientation)screen.orientation.addEventListener('change',()=>setTimeout(rotCheck,150));
+[50,300,800,1500,3000].forEach(t=>setTimeout(rotCheck,t));setInterval(rotCheck,1000);
+window.addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{if(dragging)return;const ch=applyRot();if(state&&state.phase!=='lobby')render();else if(ch&&!state&&document.querySelector('.hm'))home();},150)});
 /* landscape: try to lock on phones, never block */
 (function(){if(!matchMedia('(pointer:coarse)').matches)return;
   const lock=async()=>{try{const el=document.documentElement;if(!document.fullscreenElement&&el.requestFullscreen)await el.requestFullscreen({navigationUI:'hide'});if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape')}catch(e){}};
